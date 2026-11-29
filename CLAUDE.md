@@ -49,6 +49,8 @@
    `const CHANGELOG = [...]` 数组**顶部**追加一条：
    `{ version, date, notes: [...] }`（版本号与 git tag / GitHub Release 一致；
    纯文案微调可合并进最近一条）。
+   **`date` 格式固定为 `YYYY-MM-DD HH:MM`**（24 小时制，记录实际发布/推送的时刻，
+   例如 `2026-11-29 14:35`），方便知道每个版本具体什么时候上的。
 2. 更新完成后，**主动问用户：是否推送到 GitHub 新版本**（commit + push +
    打新 tag + 建 Release）；用户同意才执行，不同意就先留在本地。
 
