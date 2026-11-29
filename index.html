@@ -390,7 +390,17 @@ a:focus-visible, button:focus-visible {
        垫片 → 主站：{lab:'storage', action:'pull'}                     请求初始快照
                    {lab:'storage', action:'write', slug, entries}      写入/删除（null=删）
                    {lab:'storage', action:'clear', slug}               清空该项目全部键
-       主站 → 垫片：{lab:'storage', action:'init', snapshot}           下发快照 -->
+       主站 → 垫片：{lab:'storage', action:'init', snapshot}           下发快照
+                    {lab:'storage', action:'finalFlush'}              销毁前收尾
+     写入时机（v0.1.5-beta 存档修复）：
+       · 每次 setItem/removeItem 都【当场同步】postMessage 上报主站
+         （项目存档频率低、消息体小，即时上报无性能负担；写入那一刻
+         数据就已在路上，此后任何离开方式都不会丢）；
+       · 主站收到 write 立即写进真实 localStorage（带 lab-<slug>- 前缀）；
+       · finalFlush / pagehide / beforeunload 里再做一次【同步】收尾
+         （幂等：pending 发完即空，不会重复上报）；
+       · 双保险：主站把每个项目的最后一次成功写入留在内存里（会话级），
+         即使某条收尾消息被路由校验拦掉，下次启动快照仍含该数据。 -->
 <script type="text/x-project-shim" id="shim-localstorage">
 (function () {
   'use strict';
@@ -400,10 +410,14 @@ a:focus-visible, button:focus-visible {
   // 【存档修复】启动快照由主站在注入时直接内联（同步可读），项目启动瞬间 getItem 就能读到存档
   var mem = __LAB_SNAPSHOT__;  // localStorage 的内存镜像：key -> value（string）
   var inited = true;           // 快照已内联，无需再异步拉取
-  var pending = {};     // 尚未上报的脏写入：key -> value（null 表示删除）
-  var flushTimer = null;
+  var pending = {};           // 尚未上报的脏写入：key -> value（null 表示删除）
 
-  // 把脏写入批量发给主站（主站写回真实 localStorage）
+  // 把脏写入立即同步发给主站（主站写回真实 localStorage）。
+  // 【存档修复】不做 300ms 批量了：每次写入【当场】postMessage。
+  // 项目存档频率低（IP 检查员约 10 分钟一次、股票模拟器每几秒一次），
+  // 消息体很小，即时上报对性能无感；换来的是——setItem 返回的那一刻
+  // 写入就已经在去主站的路上了，之后无论 Esc 离开 / 关页 / iframe 被
+  // 移除，主站都处理得及，不存在"存档写了一半没上报就没了"的窗口。
   function flush() {
     if (!Object.keys(pending).length) return;
     var entries = pending;
@@ -424,13 +438,13 @@ a:focus-visible, button:focus-visible {
       k = String(k); v = String(v);
       if (inited) mem[k] = v;
       pending[k] = v;
-      if (!flushTimer) flushTimer = setTimeout(function () { flushTimer = null; flush(); }, 300);
+      flush(); // 【存档修复】当场同步上报，不再攒 300ms
     },
     removeItem: function (k) {
       k = String(k);
       if (inited) delete mem[k];
       pending[k] = null;
-      if (!flushTimer) flushTimer = setTimeout(function () { flushTimer = null; flush(); }, 300);
+      flush(); // 【存档修复】当场同步上报
     },
     clear: function () {
       mem = {}; pending = {};
@@ -469,15 +483,27 @@ a:focus-visible, button:focus-visible {
       pending = early;                  // 这些还没上报过，恢复成待上报
       flush();                          // 立刻补报一次
     } else if (d.action === 'finalFlush') {
-      // 主站在销毁 iframe 前发来的收尾信号：把剩余脏写入同步发走
-      shim.pagehide();
+      // 主站在销毁 iframe 前发来的收尾信号。
+      // 【存档修复】必须【同步】flush：主站发完这条消息立刻就移除 iframe，
+      // 此时 300ms 定时器来不及执行，只有同步发走才能保证最后一次写入
+      // （如 IP 检查员每 60s 存一次档）到达主站。
+      flush();
     }
   });
 
-
-  // 页面销毁（iframe 被移除）时把剩余脏写入最后发一次
-  window.addEventListener('pagehide', flush, false);
-  window.addEventListener('beforeunload', flush, false);
+  // 页面销毁（iframe 被移除 / 关页 / 刷新）时把剩余脏写入最后发一次。
+  // 【存档修复】这两个事件里必须【同步】flush（不能走 setTimeout）：
+  // iframe 被主站移除时，定时器通常来不及跑；浏览器拆页前会派发
+  // beforeunload/pagehide，窗口还活着，同步 postMessage 来得及发出。
+  function syncFlush() {
+    if (Object.keys(pending).length) {
+      var entries = pending;
+      pending = {};
+      parent.postMessage({ lab: 'storage', action: 'write', slug: SLUG, entries: entries }, '*');
+    }
+  }
+  window.addEventListener('beforeunload', syncFlush, false);
+  window.addEventListener('pagehide', syncFlush, false);
 })();
 </script>
 
@@ -2262,6 +2288,14 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v0.1.5-beta',
+    date: '2026-11-29 14:17',
+    notes: [
+      '修复「IP 检查员不能存档」：localStorage 垫片的收尾写入改为【同步】flush（销毁 iframe / 关页时不再依赖 300ms 定时器——iframe 被移除时定时器来不及执行，是存档丢失的根因）',
+      '主站新增会话级"双保险"：每个项目最后一次成功写入留在内存里，即使收尾消息被路由校验拦掉，下次启动也随快照合并回来，数据不丢',
+    ],
+  },
+  {
     version: 'v0.1.4-beta',
     date: '2026-11-29 13:01',
     notes: [
@@ -2690,6 +2724,10 @@ window.addEventListener('message', function (e) {
    · 当前路由必须是 play，且消息里的 slug 必须等于当前路由的 slug
      （防止别的项目/旧 iframe 的消息串进本项目的前缀下）。 */
 let playIframeDirty = false; // 运行页 iframe 里是否有尚未写回的 localStorage 脏数据
+// 【存档修复·双保险】每个项目"最后一次成功收到的写入"留在主站内存里（会话级）：
+// 若某条收尾 write 消息因路由切换校验失败而没落盘，下次启动该项目时
+// 发快照会把它合并进去（见 case 'pull'），数据不会丢
+const lastWrites = {};
 window.addEventListener('message', function (e) {
   if (e.data == null || e.data.lab !== 'storage') return;
   const frame = view.querySelector('.play-frame');
@@ -2704,6 +2742,14 @@ window.addEventListener('message', function (e) {
         const k = localStorage.key(i);
         if (k && k.indexOf(prefix) === 0) snapshot[k.slice(prefix.length)] = localStorage.getItem(k);
       }
+      // 【存档修复·双保险】合并该项目的内存级最后写入（覆盖快照；null=删）
+      const last = lastWrites[currentRoute.slug];
+      if (last && typeof last === 'object') {
+        for (const k of Object.keys(last)) {
+          if (last[k] === null) delete snapshot[k];
+          else snapshot[k] = String(last[k]);
+        }
+      }
       frame.contentWindow.postMessage({ lab: 'storage', action: 'init', snapshot: snapshot }, '*');
       break;
     }
@@ -2713,6 +2759,8 @@ window.addEventListener('message', function (e) {
         if (entries[k] === null) localStorage.removeItem(prefix + k);
         else localStorage.setItem(prefix + k, String(entries[k]));
       }
+      // 【存档修复·双保险】记住本项目最后一次成功写入（覆盖式，键级合并）
+      lastWrites[currentRoute.slug] = Object.assign({}, lastWrites[currentRoute.slug], entries);
       playIframeDirty = false; // 全部写回完成
       break;
     }
