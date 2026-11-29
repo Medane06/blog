@@ -1,0 +1,2612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<!-- viewport：viewport-fit=cover 让运行页的 iframe 能延伸到 iPhone 全面屏的顶部 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 占位文案：之后改成你自己的网站描述（会出现在搜索引擎摘要里） -->
+<meta name="description" content="我的个人博客与创意实验室：内置若干可交互的小项目，点击即可在隔离沙箱中运行。">
+<!-- 占位文案：之后改成你自己的站点标题 -->
+<title>我的创意实验室</title>
+<!-- 内联 SVG favicon（emoji 图标，无外链） -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%238b5cf6'/%3E%3Ctext x='50' y='72' font-size='60' text-anchor='middle'%3E%F0%9F%A5%AA%3C/text%3E%3C/svg%3E">
+
+<style>
+/* ============================================================
+   全局样式：深色主题为主，prefers-color-scheme 为浅色时自动切换
+   改配色只需要改下面 :root 里的 CSS 变量
+   ============================================================ */
+:root {
+  color-scheme: dark light;
+  --bg: #0d1017;          /* 页面底色 */
+  --panel: #161b26;      /* 卡片 / 面板底色 */
+  --panel-2: #1d2434;    /* 标签、次级按钮底色 */
+  --text: #e8ecf4;       /* 主文字 */
+  --text-dim: #98a1b3;   /* 次要文字 */
+  --accent: #8b5cf6;    /* 主强调色（紫） */
+  --accent-2: #22d3ee;  /* 次强调色（青） */
+  --border: #262f42;    /* 描边 */
+  --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+}
+/* 系统偏好浅色时整体切到浅色 */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4f5f9;
+    --panel: #ffffff;
+    --panel-2: #edf0f7;
+    --text: #1d2230;
+    --text-dim: #5b6274;
+    --border: #d9dde8;
+    --shadow: 0 10px 30px rgba(30, 40, 80, .12);
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.65;
+  /* "创意实验室"氛围：两层柔和的彩色光晕 + 底色 */
+  background:
+    radial-gradient(1100px 560px at 85% -10%, rgba(139, 92, 246, .16), transparent 60%),
+    radial-gradient(900px 480px at -10% 35%, rgba(34, 211, 238, .12), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* 所有页面都渲染进 #view；页面切换时靠 .is-hidden 做淡出，再淡入 */
+.view {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 48px 20px 80px;
+  min-height: 100vh;
+  opacity: 1;
+  transition: opacity .15s ease; /* 过渡不超过 250ms */
+}
+.view.is-hidden { opacity: 0; }
+
+/* ---------- 键盘焦点样式（无障碍） ---------- */
+a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ---------- 第 1 层：主页 ---------- */
+.head-title {
+  font-size: clamp(28px, 5vw, 40px);
+  margin: 0 0 6px;
+  letter-spacing: .02em;
+  /* 标题带一点渐变，突出"实验室"气质 */
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.head-tag { margin: 0 0 36px; color: var(--text-dim); font-size: 16px; }
+
+/* 卡片网格：自适应列数（手机 1 列 → 平板 2 列 → 桌面 3 列） */
+.grid {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+/* 悬停：轻微上浮 + 投影 + 封面 emoji 放大 */
+.card:hover, .card:focus-visible {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow);
+  border-color: var(--accent);
+}
+.card-cover {
+  display: grid;
+  place-items: center;
+  height: 120px;
+  font-size: 52px;
+  line-height: 1;
+}
+.card-emoji {
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .4));
+  transition: transform .18s ease;
+}
+.card:hover .card-emoji { transform: scale(1.15) rotate(-6deg); }
+.card-body { padding: 16px 18px 20px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.card-title { font-size: 18px; font-weight: 700; margin: 0; }
+.card-sum { font-size: 14px; color: var(--text-dim); margin: 0; flex: 1; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.card-tags i {
+  font-style: normal;
+  font-size: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+.foot { margin-top: 48px; text-align: center; color: var(--text-dim); font-size: 13px; }
+.foot kbd {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 12px;
+}
+
+/* ---------- 通用按钮 ---------- */
+.btn {
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 600;
+  transition: transform .15s ease, background .15s ease;
+}
+.btn:hover { transform: translateY(-1px); background: var(--panel); }
+
+/* ---------- 第 2 层：项目简介页 ---------- */
+.panel { max-width: 640px; margin: 0 auto; }
+.intro {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px 26px;
+  box-shadow: var(--shadow);
+}
+.intro-cover {
+  height: 140px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 64px;
+  line-height: 1;
+  margin: 18px 0 6px;
+}
+.intro-title { font-size: 30px; margin: 12px 0 2px; }
+.intro-meta { color: var(--text-dim); font-size: 14px; margin: 0 0 14px; }
+.intro-h2 {
+  font-size: 14px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin: 20px 0 6px;
+}
+.intro-p { margin: 0; }
+.intro-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
+.intro-tags .tag {
+  font-size: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+/* 醒目的"启动项目"按钮 */
+.btn-launch {
+  display: block;
+  text-align: center;
+  margin-top: 28px;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(139, 92, 246, .35);
+  transition: transform .15s ease, filter .15s ease;
+}
+.btn-launch:hover { transform: translateY(-2px) scale(1.01); filter: brightness(1.08); }
+
+/* ---------- 第 3 层：项目运行页 ---------- */
+/* 整层铺满视口；.play 本身在 iframe 之外，z-index 高于一切项目内容 */
+.play {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+/* 悬浮导航条：位于 iframe 上方、永远可见，项目内容无法遮挡它 */
+.play-nav {
+  position: relative;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  /* iPhone 刘海屏安全区 */
+  padding-top: calc(10px + env(safe-area-inset-top));
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.play-name { flex: 1; text-align: center; font-weight: 700; font-size: 14px; color: var(--text-dim); }
+.play-nav .btn { padding: 8px 14px; font-size: 14px; white-space: nowrap; }
+/* iframe：占满导航条以下的全部区域；手机上全屏、可直接触摸操作 */
+.play-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  display: block;
+  background: #000;
+}
+/* 运行页舞台：占满导航条下方全部空间；iframe / 加载提示 / 失败提示都铺在里面 */
+.play-stage {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+.play-stage .play-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* 外部大文件项目 fetch 期间的加载提示（居中，带轻微呼吸） */
+.play-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: center;
+  padding: 16px;
+  animation: play-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes play-pulse {
+  from { opacity: .45; }
+  to   { opacity: 1; }
+}
+/* 外部大文件项目 fetch 失败时的提示（居中，带重试按钮） */
+.play-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  font-size: 15px;
+}
+.play-error code {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 13px;
+}
+.play-error-sub { color: var(--text-dim); font-size: 13px; }
+
+/* ---------- 404 页 ---------- */
+.notfound { text-align: center; padding: 60px 0; }
+.nf-emoji { font-size: 72px; display: block; margin-bottom: 8px; }
+.notfound h1 { font-size: 28px; margin: 8px 0; }
+.notfound p { color: var(--text-dim); margin: 0 0 24px; }
+
+/* ---------- 尊重"减少动态效果"偏好：关掉所有过渡和动画 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- 所有页面都渲染进这个容器，路由切换时整体替换它的内容 -->
+<main id="view" class="view"></main>
+
+<!-- ============================================================
+     ===== PROJECT TEMPLATES：新增项目时在此追加一个 template =====
+     追加规则（只追加、不改动其他代码）：
+     1. id 必须是 "project-" + slug，slug 与注册表里的完全一致；
+     2. 内容是一个完整、可独立运行的 HTML 文档（含自己的 <style> 和 <script>）；
+     3. 项目代码会运行在 sandbox="allow-scripts" 的 iframe 里：
+        · localStorage【可用】：主站注入 srcdoc 时会自动拼一段"垫片脚本"
+          （renderPlay() 里的 storageShim，【改动A】）——项目代码照常写
+          localStorage.getItem / setItem / removeItem / clear（同步 API，
+          项目代码无需任何改动），数据实际由主站代为保存：键名自动加
+          "lab-<slug>-" 前缀（各项目互不干扰），启动时拉快照、运行中写入
+          经 postMessage 回主站写回（【改动B】），跨会话保留；
+        · document.cookie / window.top 仍不可用（没有 allow-same-origin，
+          直接抛错——项目请只用自身页面能力）；
+        · 不能弹 alert/confirm（会被浏览器拦截，改用页面内提示）；
+        · 不要用任何外链资源（CDN、外链字体、外链图片）；
+        · 若某个项目要自动播放音频，把下方 renderPlay() 里 iframe 的
+          sandbox 那行改成 sandbox="allow-scripts" allow="autoplay" 即可。
+     ============================================================ -->
+
+<!-- 【改动C1】localStorage 垫片脚本（隐藏模板，不参与渲染）：
+     启动项目时由 renderPlay() 的 storageShimScript(slug) 取出本段内容，
+     把其中的 __LAB_SLUG__ 占位符替换成项目 slug，包在 <script> 里
+     注入到 srcdoc 的 <head> 之后（早于项目自身脚本执行）。
+     作用：把 sandboxed iframe 里"会抛错的 localStorage"替换为
+     由主站代管的垫片对象，项目代码里的 localStorage 调用全部照常工作。
+     协议（postMessage，lab 前缀标识）：
+       垫片 → 主站：{lab:'storage', action:'pull'}                     请求初始快照
+                   {lab:'storage', action:'write', slug, entries}      写入/删除（null=删）
+                   {lab:'storage', action:'clear', slug}               清空该项目全部键
+       主站 → 垫片：{lab:'storage', action:'init', snapshot}           下发快照 -->
+<script type="text/x-project-shim" id="shim-localstorage">
+(function () {
+  'use strict';
+  // 本项目 slug（注入时由主站替换占位符 __LAB_SLUG__）
+  var SLUG = '__LAB_SLUG__';
+
+  // 【存档修复】启动快照由主站在注入时直接内联（同步可读），项目启动瞬间 getItem 就能读到存档
+  var mem = __LAB_SNAPSHOT__;  // localStorage 的内存镜像：key -> value（string）
+  var inited = true;           // 快照已内联，无需再异步拉取
+  var pending = {};     // 尚未上报的脏写入：key -> value（null 表示删除）
+  var flushTimer = null;
+
+  // 把脏写入批量发给主站（主站写回真实 localStorage）
+  function flush() {
+    if (!Object.keys(pending).length) return;
+    var entries = pending;
+    pending = {};
+    parent.postMessage({ lab: 'storage', action: 'write', slug: SLUG, entries: entries }, '*');
+  }
+
+  // 垫片对象：四个同步方法与原生 localStorage 行为一致（getItem 永远同步返回）
+  var shim = {
+    getItem: function (k) {
+      k = String(k);
+      var v;
+      if (inited) v = (k in mem) ? mem[k] : null;
+      else v = (k in pending) ? pending[k] : null; // 快照未到时：已写过的键先读脏值
+      return (v === null || v === undefined) ? null : v;
+    },
+    setItem: function (k, v) {
+      k = String(k); v = String(v);
+      if (inited) mem[k] = v;
+      pending[k] = v;
+      if (!flushTimer) flushTimer = setTimeout(function () { flushTimer = null; flush(); }, 300);
+    },
+    removeItem: function (k) {
+      k = String(k);
+      if (inited) delete mem[k];
+      pending[k] = null;
+      if (!flushTimer) flushTimer = setTimeout(function () { flushTimer = null; flush(); }, 300);
+    },
+    clear: function () {
+      mem = {}; pending = {};
+      // 主站侧删除带本项目前缀的全部键（不逐个上报，避免键多时刷屏）
+      parent.postMessage({ lab: 'storage', action: 'clear', slug: SLUG }, '*');
+    },
+    key: function (i) { i = Number(i); var ks = Object.keys(mem); return (i >= 0 && i < ks.length) ? ks[i] : null; },
+    get length() { return Object.keys(mem).length; },
+    // 销毁收尾：主站 finalFlush 信号时调用，把剩余脏写入同步发走
+    pagehide: function () { flush(); }
+  };
+
+  // 立即接管 window.localStorage：
+  // · 此时快照尚未到达，读 → 空（或已写过的脏值）；写 → 进 pending 排队；
+  // · 主站回 init 消息后合并快照，并把排队写入补报一次。
+  // 垫片脚本由主站注入在 <head> 之后，早于项目脚本执行，所以项目
+  // 顶层就调用 localStorage 也不会碰到"会抛错的裸 API"。
+  try {
+    Object.defineProperty(window, 'localStorage', { value: shim, writable: true, configurable: true });
+  } catch (e) {
+    try { window.localStorage = shim; } catch (e2) { /* 极老环境兜底，忽略 */ }
+  }
+
+  // 收主站消息（init 快照下发 / finalFlush 收尾）
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.lab !== 'storage') return;
+    if (d.action === 'init') {
+      mem = (d.snapshot && typeof d.snapshot === 'object') ? d.snapshot : {};
+      var early = pending;               // 快照到达前项目已写入的（先存下来）
+      pending = {};
+      for (var k in early) {            // 合并进镜像
+        if (early[k] === null) delete mem[k]; else mem[k] = early[k];
+      }
+      inited = true;
+      pending = early;                  // 这些还没上报过，恢复成待上报
+      flush();                          // 立刻补报一次
+    } else if (d.action === 'finalFlush') {
+      // 主站在销毁 iframe 前发来的收尾信号：把剩余脏写入同步发走
+      shim.pagehide();
+    }
+  });
+
+
+  // 页面销毁（iframe 被移除）时把剩余脏写入最后发一次
+  window.addEventListener('pagehide', flush, false);
+  window.addEventListener('beforeunload', flush, false);
+})();
+</script>
+
+<!-- 示例项目：点击放烟花（Canvas + requestAnimationFrame）
+     它演示整套机制：注册表一项 + template 一块，列表/简介页/运行页自动生成 -->
+<template id="project-fireworks">
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>点击烟花</title>
+<style>
+  /* 项目内部样式：运行在独立 iframe 中，与主站完全隔离 */
+  html, body { margin: 0; height: 100%; background: #070b14; overflow: hidden; }
+  body { font-family: system-ui, sans-serif; }
+  #cv { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  .tip {
+    position: fixed; top: 14px; left: 0; right: 0;
+    text-align: center; color: #8b93b8; font-size: 14px;
+    letter-spacing: .05em; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<p class="tip">点击 / 触摸任意位置，放一朵烟花 🎆</p>
+<script>
+(function () {
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+
+  // 窗口尺寸变化时同步画布大小（沙箱里读不到主站尺寸，只认自己的视口）
+  function fit() { cv.width = innerWidth; cv.height = innerHeight; }
+  fit();
+  addEventListener('resize', fit);
+
+  // 系统若偏好减少动画：不自动放烟花，手动点仍可放（但粒子寿命更短）
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var rockets = []; // 上升中的烟花弹
+  var parts = [];   // 炸开的粒子
+
+  function launch(tx, ty) {
+    rockets.push({
+      x: innerWidth / 2 + (Math.random() - 0.5) * 80,
+      y: innerHeight + 10,
+      tx: tx == null ? innerWidth * (0.2 + Math.random() * 0.6) : tx,
+      ty: ty == null ? innerHeight * (0.15 + Math.random() * 0.3) : ty
+    });
+  }
+
+  function boom(x, y) {
+    var hue = 200 + Math.random() * 160; // 随机主色调
+    var n = 40 + Math.floor(Math.random() * 30);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var s = 1 + Math.random() * 4;
+      parts.push({
+        x: x, y: y,
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        life: 1,
+        hue: hue + Math.random() * 30 - 15,
+        size: 1.5 + Math.random() * 1.5
+      });
+    }
+  }
+
+  function tick() {
+    // 半透明黑色覆盖一层，做出拖尾残影
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(7,11,20,0.25)';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.globalCompositeOperation = 'lighter'; // 粒子叠加发光
+
+    // 更新烟花弹
+    for (var i = rockets.length - 1; i >= 0; i--) {
+      var r = rockets[i];
+      r.x += (r.tx - r.x) * 0.09;
+      r.y += (r.ty - r.y) * 0.09;
+      if (Math.hypot(r.tx - r.x, r.ty - r.y) < 18) { // 到达目标点 → 炸开
+        boom(r.x, r.y);
+        rockets.splice(i, 1);
+        continue;
+      }
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fill();
+    }
+    // 更新粒子（带轻微重力，逐渐熄灭）
+    for (var j = parts.length - 1; j >= 0; j--) {
+      var p = parts[j];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.985;
+      p.vy = p.vy * 0.985 + 0.05;
+      p.life -= reduced ? 0.04 : 0.014;
+      if (p.life <= 0) { parts.splice(j, 1); continue; }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fillStyle = 'hsla(' + p.hue + ', 95%, 60%, ' + p.life + ')';
+      ctx.fill();
+    }
+    requestAnimationFrame(tick);
+  }
+  tick();
+
+  // 自动烟花：每 1.5 秒放一朵，保证画面不空（减少动画偏好下关闭）
+  if (!reduced) setInterval(function () { launch(); }, 1500);
+
+  // 点击 / 触摸任意位置发射
+  addEventListener('pointerdown', function (e) { launch(e.clientX, e.clientY); });
+})();
+</script>
+</body>
+</html>
+</template>
+<!-- 股票模拟器：源码原样取自 stock.html（含自己的 <style> 和 <script>） -->
+<template id="project-stock">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>股票模拟器</title>
+<style>
+  /* ===== 深色主题基础 ===== */
+  :root{
+    --bg:#0a0e1a;
+    --glass:rgba(255,255,255,.08);
+    --glass-brd:rgba(255,255,255,.16);
+    --glass-hi:rgba(255,255,255,.55);
+    --glass-sh:rgba(0,0,0,.35);
+    --text:#eef2fb; --muted:#93a1bf;
+    --up:#ff5c5c; --down:#00e5a1; --gold:#ffd968;
+    --up-dim:rgba(255,92,92,.16); --down-dim:rgba(0,229,161,.16);
+    --line:rgba(255,255,255,.14);
+    /* 玻璃跟随高光（JS 更新 --mx --my） */
+    --mx:50%; --my:0%; --glow:0;
+    /* 苹果式同心圆角变量：外层 --r-card，内层 ≈ 外层 − 内边距 */
+    --r-card:24px; --r-inner:14px; --r-btn:12px; --r-chip:8px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--text);
+    font:14px/1.5 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+
+  /* ===== 动态背景层：4 个模糊彩色光斑缓慢漂移（不拦截鼠标） ===== */
+  .bgfx{
+    position:fixed; inset:0; z-index:-1; overflow:hidden;
+    pointer-events:none;
+    background:var(--bg);
+  }
+  .bgfx .b{position:absolute; border-radius:50%; filter:blur(90px); opacity:.55}
+  .bgfx .b1{width:46vw; height:46vw; left:-8%; top:-10%;
+    background:radial-gradient(circle at 40% 40%, #3d5bff, transparent 70%);
+    animation:drift1 26s ease-in-out infinite alternate}
+  .bgfx .b2{width:40vw; height:40vw; right:-6%; top:8%;
+    background:radial-gradient(circle at 60% 40%, #8a3dff, transparent 70%);
+    animation:drift2 34s ease-in-out infinite alternate}
+  .bgfx .b3{width:38vw; height:38vw; left:18%; bottom:-12%;
+    background:radial-gradient(circle at 50% 50%, #00c2d6, transparent 70%);
+    animation:drift3 30s ease-in-out infinite alternate}
+  .bgfx .b4{width:24vw; height:24vw; right:14%; bottom:6%;
+    background:radial-gradient(circle at 50% 50%, #ff9a3d, transparent 70%);
+    opacity:.4; animation:drift4 38s ease-in-out infinite alternate}
+  @keyframes drift1{from{transform:translate(0,0) scale(1)}to{transform:translate(9vw,6vh) scale(1.15)}}
+  @keyframes drift2{from{transform:translate(0,0) scale(1.1)}to{transform:translate(-7vw,9vh) scale(.95)}}
+  @keyframes drift3{from{transform:translate(0,0) scale(.95)}to{transform:translate(8vw,-7vh) scale(1.1)}}
+  @keyframes drift4{from{transform:translate(0,0)}to{transform:translate(-10vw,-5vh) scale(1.2)}}
+
+  /* ===== 玻璃卡片（重构）：
+     .glass 容器本身【不】设置 backdrop-filter / filter / opacity / mask / will-change，
+     避免它成为"背景根"——否则嵌套的折射层采样到的不是页面背景，
+     而是卡片自己的标题、按钮和 canvas，把文字一起扭曲（重影根源）。
+     磨砂 blur 移到专用背景层 ::before（位于文字之下、不含任何文字）；
+     仅图表卡片的背景层额外叠加 url(#refract)（JS 检测后加 html.refr）。
+     静态镜面渐变（::before 背景）与鼠标跟随高光（::after）都在文字（z-index:1）之下。 */
+  .glass{
+    background:var(--glass);
+    border:1px solid var(--glass-brd);
+    border-radius:var(--r-card);
+    padding:14px;
+    position:relative;
+    overflow:hidden;
+    /* 边缘高光：上/左亮、下/暗，外加大范围柔和阴影制造悬浮感 */
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.25),
+      inset 1px 0 0 rgba(255,255,255,.12),
+      inset 0 -1px 0 rgba(0,0,0,.25),
+      inset -1px 0 0 rgba(0,0,0,.12),
+      0 12px 40px rgba(0,0,0,.35);
+  }
+  /* 直接子元素（文字内容）抬到所有背景层之上（z-index:1 > 0）；
+     文字自身不挂任何 filter / text-shadow，保证清晰无重影 */
+  .glass > *{position:relative; z-index:1}
+  /* 专用背景层：磨砂 blur + 静态镜面渐变，位于文字之下 */
+  .glass::before{
+    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+    border-radius:inherit;
+    background:linear-gradient(135deg, rgba(255,255,255,.10) 0%,
+      rgba(255,255,255,.03) 34%, rgba(255,255,255,0) 60%);
+    backdrop-filter:blur(20px) saturate(180%);
+    -webkit-backdrop-filter:blur(20px) saturate(180%);
+  }
+  /* 跟随鼠标的柔和径向高光（--mx/--my/--glow 由 JS 更新，rAF 节流），位于文字之下 */
+  .glass::after{
+    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+    border-radius:inherit;
+    background:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),
+      rgba(255,255,255,.13) 0%, transparent 62%);
+    opacity:var(--glow,0);
+    transition:opacity .35s ease;
+  }
+  /* 折射：仅图表卡片的背景层叠加 SVG 位移滤镜（渐进增强，JS 检测后加 html.refr）；
+     折射层位于内容之下，只扭曲页面背景，不扭曲卡片内的文字与 canvas */
+  html.refr .chartcard::before{
+    backdrop-filter:url(#refract) blur(20px) saturate(180%);
+    -webkit-backdrop-filter:url(#refract) blur(20px) saturate(180%);
+  }
+
+  /* ===== 顶栏与资产条 ===== */
+  .wrap{display:flex; flex-direction:column; gap:14px; max-width:1400px; margin:0 auto; padding:14px}
+  .card{padding:14px}
+  .topbar{display:flex; flex-wrap:wrap; align-items:center; gap:12px}
+  .topbar h1{font-size:18px; margin:0; letter-spacing:.5px}
+  .spacer{flex:1}
+  .ctl{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
+  .badge{
+    font-size:12px; padding:2px 10px; border-radius:var(--r-chip);
+    background:var(--up-dim); color:var(--up);
+    border:1px solid rgba(255,255,255,.2);
+  }
+
+  .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
+  .stat{padding:10px 14px}
+  .stat .lbl{color:var(--muted); font-size:12px}
+  .stat .val{font-size:18px; font-weight:600; margin-top:2px; font-variant-numeric:tabular-nums}
+
+  .pos{color:var(--up)} .neg{color:var(--down)} .muted{color:var(--muted)}
+  .tabnums{font-variant-numeric:tabular-nums}
+
+  /* ===== 控件：苹果式连续曲线圆角矩形（不再是全胶囊） =====
+     普通按钮高约 34px、圆角 var(--r-btn)；板块标签小按钮高约 26px、圆角 9px；
+     买入/卖出略大，高约 40px、圆角 14px。圆角值均不超过元素高度的一半。
+     连续曲线由 corner-shape:squircle 实现（@supports 保护，不支持则回退普通圆角） */
+  button, .pill{
+    font:inherit; color:var(--text);
+    background:rgba(255,255,255,.07);
+    border:1px solid var(--glass-brd);
+    border-radius:var(--r-btn);
+    padding:6px 14px; cursor:pointer;
+    transition:filter .15s, transform .1s, background .15s, color .15s;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  button:hover{filter:brightness(1.25); background:rgba(255,255,255,.12)}
+  button:active{transform:scale(.96)}
+  /* 选中：更亮的玻璃高亮（非实心色块） */
+  button.on{
+    background:rgba(255,255,255,.22);
+    border-color:rgba(255,255,255,.5);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 0 12px rgba(255,255,255,.15);
+    color:#fff; font-weight:700;
+  }
+  /* 买入/卖出：半透明红/绿玻璃质感，尺寸略大 */
+  #btnBuy{min-height:40px; border-radius:14px; background:rgba(255,92,92,.16); border-color:rgba(255,92,92,.45); color:#ffb3b3}
+  #btnBuy:hover{background:rgba(255,92,92,.26)}
+  #btnSell{min-height:40px; border-radius:14px; background:rgba(0,229,161,.14); border-color:rgba(0,229,161,.45); color:#7dffd9}
+  #btnSell:hover{background:rgba(0,229,161,.24)}
+
+  input[type=number]{
+    width:84px; font:inherit; color:var(--text);
+    background:rgba(255,255,255,.07);
+    border:1px solid var(--glass-brd);
+    border-radius:var(--r-btn); padding:6px 12px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
+    font-variant-numeric:tabular-nums;
+  }
+  input[type=number]:focus{outline:none; border-color:rgba(255,255,255,.45)}
+
+  /* ===== 板块筛选标签（小号玻璃按钮） ===== */
+  .sector-tabs{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
+  .sector-tabs button{font-size:12px; padding:3px 10px; border-radius:9px}
+
+  /* ===== 搜索框 ===== */
+  .search{
+    width:100%; font:inherit; color:var(--text);
+    background:rgba(255,255,255,.07);
+    border:1px solid var(--glass-brd);
+    border-radius:var(--r-btn); padding:7px 14px; margin-bottom:10px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
+  }
+  .search::placeholder{color:var(--muted)}
+  .search:focus{outline:none; border-color:rgba(255,255,255,.45)}
+
+  /* ===== 主布局 ===== */
+  .grid{display:grid; gap:14px; grid-template-columns:1fr}
+  /* 中栏卡片间距：媒体查询之外，窄屏下也有 14px 间距 */
+  .maincol{display:flex; flex-direction:column; gap:14px; min-width:0}
+  .card h2{font-size:13px; margin:0 0 10px; color:var(--muted); font-weight:600; letter-spacing:1px}
+
+  /* 股票列表区：固定高度内部滚动，行本身不加 backdrop-filter（保持流畅） */
+  .list-wrap{max-height:460px; overflow-y:auto; scrollbar-width:thin}
+  .list-wrap::-webkit-scrollbar{width:8px}
+  .list-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18); border-radius:99px}
+
+  .stockrow{
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+    padding:9px 12px; border-radius:var(--r-inner); cursor:pointer;
+    border:1px solid transparent;
+    transition:background .15s, border-color .15s;
+  }
+  .stockrow:hover{background:rgba(255,255,255,.06)}
+  /* 选中行：更亮的玻璃高亮而非纯色块（行本身不加 backdrop-filter，避免掉帧） */
+  .stockrow.sel{
+    background:rgba(255,255,255,.13);
+    border-color:rgba(255,255,255,.35);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.3), 0 4px 14px rgba(0,0,0,.25);
+  }
+  .sinfo{min-width:0}
+  .sinfo b{font-weight:700}
+  .sinfo .sname{color:var(--muted); font-size:12px; margin-left:6px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:inline-block;
+    max-width:110px; vertical-align:1px}
+  .sprice{text-align:right; flex-shrink:0}
+  .sprice .p{font-size:15px; font-weight:700; font-variant-numeric:tabular-nums}
+  .sprice .c{font-size:12px; font-variant-numeric:tabular-nums}
+
+  .chartcard{padding:12px}
+  .chart-head{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:8px}
+  .chart-head .ttl{font-weight:700; font-size:15px}
+  .chart-box{position:relative}
+  #chart{display:block; width:100%; height:280px; background:transparent}
+
+  table{width:100%; border-collapse:collapse}
+  th,td{padding:8px 6px; text-align:right; border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted); font-weight:600; font-size:12px}
+  td{font-variant-numeric:tabular-nums}
+  tr:last-child td{border-bottom:0}
+  .tblhint{color:var(--muted); text-align:left; padding:6px}
+  /* 持仓表：持仓多时限制高度并内部滚动；表头吸顶用半透明深色，滚动时透出下方内容 */
+  .pos-wrap{max-height:280px; overflow-y:auto; scrollbar-width:thin}
+  .pos-wrap::-webkit-scrollbar{width:8px}
+  .pos-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18); border-radius:99px}
+  .pos-wrap table thead th{position:sticky; top:0; background:rgba(20,26,43,.55); z-index:1}
+
+  /* ===== 交易面板 ===== */
+  .trade{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+  .trade .lbl{color:var(--muted)}
+  .trade-btns{display:flex; gap:8px}
+  .trade .hint{flex-basis:100%; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums}
+
+  /* ===== 新闻栏 ===== */
+  #newsList{list-style:none; margin:0; padding:0; max-height:320px; overflow-y:auto}
+  #newsList li{
+    padding:8px 10px; margin-bottom:6px; border-radius:var(--r-chip);
+    font-size:13px; line-height:1.45;
+    background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.1);
+  }
+  #newsList li .ntick{color:var(--muted); font-size:11px; margin-right:6px; font-variant-numeric:tabular-nums}
+  /* 利好/利空：半透明红绿标签 */
+  #newsList li .tag{
+    display:inline-block; font-size:11px; font-weight:700;
+    padding:1px 8px; border-radius:var(--r-chip); margin-right:6px;
+    font-variant-numeric:tabular-nums; vertical-align:1px;
+  }
+  #newsList li.good .tag{background:var(--up-dim); color:var(--up); border:1px solid rgba(255,92,92,.4)}
+  #newsList li.bad .tag{background:var(--down-dim); color:var(--down); border:1px solid rgba(0,229,161,.4)}
+  .empty{color:var(--muted); font-size:13px; padding:8px 10px}
+
+  /* ===== 页脚声明 ===== */
+  .footnote{color:var(--muted); font-size:12px; text-align:center; padding:2px 10px 8px}
+
+  /* ===== 提示条（玻璃质感） ===== */
+  #toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(8px);
+    background:rgba(20,26,42,.75);
+    backdrop-filter:blur(20px) saturate(180%);
+    -webkit-backdrop-filter:blur(20px) saturate(180%);
+    border:1px solid var(--glass-brd); color:var(--text);
+    padding:9px 18px; border-radius:var(--r-btn); z-index:50;
+    opacity:0; transition:opacity .25s, transform .25s;
+    box-shadow:0 6px 20px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.2);
+    max-width:90vw;
+  }
+  #toast.show{opacity:1; transform:translateX(-50%)}
+  #toast.err{border-color:rgba(255,92,92,.6)}
+  #toast.ok{border-color:rgba(0,229,161,.6)}
+
+  /* ===== 苹果连续曲线：corner-shape:squircle（不支持的浏览器回退为普通 border-radius） ===== */
+  @supports (corner-shape: squircle){
+    .glass, button, .pill, .search, input[type=number], .stockrow,
+    #newsList li, #toast, .badge, #newsList li .tag{
+      corner-shape:squircle;
+    }
+    /* corner-shape 不继承，伪元素要显式写 inherit（跟随同一圆角形状） */
+    .glass::before, .glass::after{corner-shape:inherit}
+  }
+
+  /* ===== 响应式：900px 以上双栏，1200px 以上三栏 ===== */
+  @media (min-width:900px){
+    .grid{grid-template-columns:300px minmax(0,1fr)}
+  }
+  @media (min-width:1200px){
+    .grid{grid-template-columns:300px minmax(0,1fr) 320px}
+  }
+  @media (max-width:560px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .stat .val{font-size:15px}
+  }
+
+  /* ===== 可访问性回退 ===== */
+  @media (prefers-reduced-motion: reduce){
+    .bgfx .b{animation:none}
+    .glass::after{display:none}   /* 关闭鼠标跟随高光 */
+  }
+  @media (prefers-reduced-transparency: reduce){
+    .glass{background:#151c2e}
+    .glass::before{backdrop-filter:none; -webkit-backdrop-filter:none}
+    #toast{background:#151c2e; backdrop-filter:none; -webkit-backdrop-filter:none}
+    #newsList li{background:rgba(255,255,255,.08)}
+  }
+  /* 不支持 backdrop-filter（含 -webkit- 前缀）时回退为不透明深色卡片（由 JS 加 .no-glass 类启用） */
+  html.no-glass .glass{background:#151c2e}
+  html.no-glass .glass::before{backdrop-filter:none; -webkit-backdrop-filter:none}
+  html.no-glass #toast{background:#151c2e; backdrop-filter:none; -webkit-backdrop-filter:none}
+</style>
+</head>
+<body>
+
+<!-- 动态背景层：4 个彩色光斑（蓝、紫、青、橙），固定定位、不拦截鼠标 -->
+<div class="bgfx" aria-hidden="true">
+  <div class="b b1"></div><div class="b b2"></div>
+  <div class="b b3"></div><div class="b b4"></div>
+</div>
+
+<!-- 隐藏的 SVG 折射滤镜（渐进增强：JS 检测浏览器能否在 backdrop-filter 中引用
+     SVG filter，通过才加 html.refr；仅作用于图表卡片【背景层】，不扭曲卡片内容） -->
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+  <filter id="refract" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="2" seed="7" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="5"/>
+  </filter>
+</svg>
+
+<div class="wrap">
+
+  <!-- 顶栏：标题 + 控制 -->
+  <div class="glass card topbar">
+    <h1>股票模拟器</h1>
+    <span id="pausedBadge" class="badge" hidden>已暂停</span>
+    <div class="spacer"></div>
+    <div class="ctl">
+      <button id="btnPause">暂停</button>
+      <span class="muted" style="font-size:12px">速度</span>
+      <button id="spd1" class="on">1×</button>
+      <button id="spd2">2×</button>
+      <button id="spd5">5×</button>
+      <button id="btnReset">重新开始</button>
+    </div>
+  </div>
+
+  <!-- 资产总览：数字卡片用普通 blur 玻璃背景层，保证数字清晰 -->
+  <div class="stats">
+    <div class="glass stat"><div class="lbl">现金</div><div class="val" id="statCash">-</div></div>
+    <div class="glass stat"><div class="lbl">持仓市值</div><div class="val" id="statMv">-</div></div>
+    <div class="glass stat"><div class="lbl">总资产</div><div class="val" id="statTotal">-</div></div>
+    <div class="glass stat"><div class="lbl">总盈亏</div><div class="val" id="statPnl">-</div></div>
+  </div>
+
+  <div class="grid">
+    <!-- 左栏：股票列表（板块筛选 + 搜索 + 内部滚动） -->
+    <div class="glass card">
+      <h2>行情</h2>
+      <div id="sectorTabs" class="sector-tabs"></div>
+      <input id="stockSearch" class="search" type="text" placeholder="搜索代码或名称…">
+      <div class="list-wrap" id="stockList"></div>
+    </div>
+
+    <!-- 中栏：图表 + 交易 + 持仓 -->
+    <div class="maincol">
+      <div class="glass card chartcard">
+        <div class="chart-head">
+          <span class="ttl" id="chartTitle">BANK 稳健银行</span>
+          <div class="spacer"></div>
+          <button id="btnLine" class="on">走势图</button>
+          <button id="btnK">K线图</button>
+        </div>
+        <div class="chart-box">
+          <canvas id="chart"></canvas>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <h2>交易</h2>
+        <div class="trade">
+          <span class="lbl">股数</span>
+          <input type="number" id="qty" value="100" min="1" step="1" title="请输入正整数">
+          <div class="trade-btns">
+            <button id="btnBuy">买入</button>
+            <button id="btnSell">卖出</button>
+          </div>
+          <div class="hint" id="tradeHint">-</div>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <h2>持仓</h2>
+        <div class="pos-wrap">
+          <table id="posTbl">
+            <thead>
+              <tr><th>代码</th><th>所属板块</th><th>股数</th><th>成本</th><th>现价</th><th>浮动盈亏</th></tr>
+            </thead>
+            <tbody id="posBody"><tr class="tblhint"><td colspan="6">暂无持仓</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏：新闻 -->
+    <div class="glass card news">
+      <h2>新闻</h2>
+      <ul id="newsList"></ul>
+      <div class="empty" id="newsEmpty">暂无新闻</div>
+    </div>
+  </div>
+
+  <div class="footnote">价格由程序随机模拟，事件均为虚构，仅供娱乐，不构成投资建议。</div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+ * 股票模拟器（单文件，无外部依赖，无网络请求）
+ * 模块划分：数据配置 → 状态管理 → 行情引擎 → 事件 → 交易 → 图表 → UI → 持久化
+ * 约定：涨红跌绿；金额统一加 $ 格式化；状态集中在 state，避免全局变量漂移
+ * 声明：价格由程序随机模拟，事件均为虚构，仅供娱乐，不构成投资建议
+ * ========================================================= */
+(function(){
+"use strict";
+
+/* ---------- 常量与数据配置 ---------- */
+var STOCK_DATA = [
+  // 虚构股票（保留原有）
+  { code: 'BANK', name: '稳健银行', sector: 'fiction', price: 100, vol: 0.005 },
+  { code: 'TECH', name: '科技先锋', sector: 'fiction', price: 50,  vol: 0.02  },
+  { code: 'EV',   name: '新能源车', sector: 'fiction', price: 30,  vol: 0.03  },
+  { code: 'BIO',  name: '生物医药', sector: 'fiction', price: 20,  vol: 0.04  },
+
+  // ETF
+  { code: 'SPY',  name: '标普500 ETF', sector: 'etf', price: 600, vol: 0.004 },
+  { code: 'QQQ',  name: '纳指100 ETF', sector: 'etf', price: 520, vol: 0.005 },
+
+  // 美股科技
+  { code: 'AAPL',  name: '苹果',     sector: 'tech', price: 230, vol: 0.012 },
+  { code: 'MSFT',  name: '微软',     sector: 'tech', price: 450, vol: 0.011 },
+  { code: 'GOOGL', name: '谷歌',     sector: 'tech', price: 190, vol: 0.013 },
+  { code: 'AMZN',  name: '亚马逊',   sector: 'tech', price: 220, vol: 0.014 },
+  { code: 'META',  name: 'Meta',     sector: 'tech', price: 650, vol: 0.018 },
+  { code: 'NVDA',  name: '英伟达',   sector: 'tech', price: 180, vol: 0.025 },
+  { code: 'TSLA',  name: '特斯拉',   sector: 'tech', price: 350, vol: 0.030 },
+
+  // 美股金融
+  { code: 'JPM',   name: '摩根大通',   sector: 'finance', price: 280, vol: 0.008 },
+  { code: 'V',     name: 'Visa',       sector: 'finance', price: 340, vol: 0.007 },
+  { code: 'BRK.B', name: '伯克希尔B',  sector: 'finance', price: 480, vol: 0.005 },
+
+  // 美股消费
+  { code: 'KO',  name: '可口可乐', sector: 'consumer', price: 70,  vol: 0.005 },
+  { code: 'MCD', name: '麦当劳',   sector: 'consumer', price: 300, vol: 0.005 },
+  { code: 'NKE', name: '耐克',     sector: 'consumer', price: 75,  vol: 0.012 },
+  { code: 'DIS', name: '迪士尼',   sector: 'consumer', price: 110, vol: 0.012 },
+
+  // 美股医药与能源
+  { code: 'JNJ', name: '强生',     sector: 'health', price: 175, vol: 0.005 },
+  { code: 'PFE', name: '辉瑞',     sector: 'health', price: 26,  vol: 0.008 },
+  { code: 'LLY', name: '礼来',     sector: 'health', price: 800, vol: 0.015 },
+  { code: 'XOM', name: '埃克森美孚', sector: 'energy', price: 115, vol: 0.008 },
+
+  // 高波动热门股
+  { code: 'PLTR', name: '帕兰提尔', sector: 'hot', price: 150, vol: 0.035 },
+  { code: 'COIN', name: 'Coinbase', sector: 'hot', price: 300, vol: 0.035 }
+];
+
+/* 板块定义与中文名（顺序即筛选标签顺序） */
+var SECTORS = [
+  { code: 'fiction',  name: '虚构'   },
+  { code: 'etf',      name: 'ETF'    },
+  { code: 'tech',     name: '科技'   },
+  { code: 'finance',  name: '金融'   },
+  { code: 'consumer', name: '消费'   },
+  { code: 'health',   name: '医药'   },
+  { code: 'energy',   name: '能源'   },
+  { code: 'hot',      name: '高波动' }
+];
+var SECTOR_NAMES = {};
+SECTORS.forEach(function(s){ SECTOR_NAMES[s.code] = s.name; });
+
+/* 代码 → 股票对象（O(1) 查询） */
+var STOCK_MAP = {};
+STOCK_DATA.forEach(function(s){ STOCK_MAP[s.code] = s; });
+
+var TICKS_KEEP  = 200;   // 每只保留最近 200 个 tick 的价格
+var K_PER_TICK  = 5;     // 每 5 个 tick 合成一根 K 线
+var K_KEEP      = 60;    // 保留最近 60 根 K 线
+var EVENT_MIN   = 15, EVENT_MAX = 30; // 事件间隔（tick 数）
+var INIT_CAPITAL = 100000; // 美元
+var LS_KEY      = "stock-sim-v1";
+var SAVE_VERSION = 2;      // 存档版本号：v1（4 只股票）存档读取时直接丢弃
+var BASE_MS     = 1000;   // 1 倍速：每 1 秒一个 tick
+
+/* 事件库：全部为虚构模拟事件（模板写法，{name} 占位，触发时替换）。
+   target 取值：
+     - 'ANY'  随机挑一只股票，{name} 替换为该股票中文名
+     - 'ALL'  全市场（ETF 板块股票影响幅度取一半）
+     - 板块代码（如 'tech'、'energy'）  影响该板块全部股票，{name} 替换为板块中文名
+   新增事件直接往数组里加即可。 */
+var EVENTS = [
+  /* 个股事件（{name} = 股票中文名） */
+  { text: "{name} 发布超预期财报",                        target: "ANY", minPct: 6,  maxPct: 12 },
+  { text: "{name} 财报不及预期",                          target: "ANY", minPct: -12, maxPct: -6 },
+  { text: "{name} 宣布大规模回购",                        target: "ANY", minPct: 4,  maxPct: 9  },
+  { text: "{name} 高管离职，团队稳定性引发担忧",          target: "ANY", minPct: -8,  maxPct: -3 },
+  { text: "{name} 遭到监管调查",                          target: "ANY", minPct: -9,  maxPct: -4 },
+  { text: "{name} 拿下大额海外订单，营收有望增长",        target: "ANY", minPct: 5,  maxPct: 10 },
+  { text: "{name} 新品发布，市场反应积极",                target: "ANY", minPct: 3,  maxPct: 8  },
+  { text: "{name} 面临部分产品召回",                      target: "ANY", minPct: -10, maxPct: -5 },
+  { text: "{name} 获多家机构集中买入",                    target: "ANY", minPct: 4,  maxPct: 8  },
+  { text: "{name} 披露资产减值，利润承压",                target: "ANY", minPct: -8,  maxPct: -4 },
+  { text: "{name} 获评行业奖项，品牌势能提升",            target: "ANY", minPct: 3,  maxPct: 6  },
+  { text: "{name} 遭遇供应链中断",                        target: "ANY", minPct: -7,  maxPct: -3 },
+  { text: "{name} 提高分红比例",                          target: "ANY", minPct: 2,  maxPct: 5  },
+  { text: "{name} 大股东宣布减持计划",                    target: "ANY", minPct: -6,  maxPct: -2 },
+  { text: "{name} 宣布新一轮股权激励，团队趋稳",          target: "ANY", minPct: 2,  maxPct: 5  },
+
+  /* 板块级事件（{name} = 板块中文名） */
+  { text: "{name}板块迎来 AI 热潮",                       target: "tech",     minPct: 4,  maxPct: 8  },
+  { text: "{name}板块遭遇抛售",                           target: "tech",     minPct: -8, maxPct: -4 },
+  { text: "油价大涨带动{name}板块",                       target: "energy",   minPct: 4,  maxPct: 8  },
+  { text: "能源转型预期拖累{name}板块",                    target: "energy",   minPct: -6, maxPct: -3 },
+  { text: "消费数据疲软拖累{name}板块",                   target: "consumer", minPct: -8, maxPct: -4 },
+  { text: "节日季消费升温利好{name}板块",                 target: "consumer", minPct: 3,  maxPct: 7  },
+  { text: "降息预期升温利好{name}板块",                   target: "finance",  minPct: 3,  maxPct: 7  },
+  { text: "合规监管趋严压制{name}板块",                   target: "finance",  minPct: -7, maxPct: -3 },
+  { text: "{name}板块管线研发取得突破",                   target: "health",   minPct: 4,  maxPct: 8  },
+  { text: "{name}板块遭遇降价竞争",                       target: "health",   minPct: -7, maxPct: -3 },
+  { text: "资金回流，{name}板块被热捧",                   target: "hot",      minPct: 5,  maxPct: 9  },
+  { text: "{name}板块获利回吐压力加大",                   target: "hot",      minPct: -9, maxPct: -5 },
+  { text: "流动性宽松推动{name}走强",                     target: "etf",      minPct: 2,  maxPct: 5  },
+  { text: "避险情绪升温，{name}遭遇资金流出",             target: "etf",      minPct: -5, maxPct: -2 },
+  { text: "{name}板块新故事不断，游资活跃",                target: "fiction",  minPct: 3,  maxPct: 6  },
+  { text: "{name}板块波动加大，资金趋于谨慎",              target: "fiction",  minPct: -6, maxPct: -3 },
+
+  /* 全市场事件（ETF 影响幅度取一半） */
+  { text: "全球风险偏好回升，全市场普涨",                 target: "ALL", minPct: 1.5, maxPct: 3.5 },
+  { text: "全球避险情绪蔓延，全市场普跌",                 target: "ALL", minPct: -3.5, maxPct: -1.5 },
+  { text: "央行释放宽松信号",                             target: "ALL", minPct: 2,  maxPct: 4  },
+  { text: "通胀数据偏高，加息预期升温",                   target: "ALL", minPct: -4, maxPct: -2 },
+  { text: "地缘局势升温，市场波动加剧",                   target: "ALL", minPct: -5, maxPct: -2 },
+  { text: "经济数据好于预期，市场信心恢复",               target: "ALL", minPct: 1.5, maxPct: 3.5 }
+];
+
+/* ---------- 状态（集中管理） ---------- */
+function makePrices(){
+  var prices = {};
+  STOCK_DATA.forEach(function(s){
+    prices[s.code] = [];
+    // 预热 200 个起始价：首屏走势图即为满长度，首根 K 线开=起始价
+    for (var k = 0; k < TICKS_KEEP; k++) prices[s.code].push(s.price);
+  });
+  return prices;
+}
+function makeKState(){
+  var klines = {}, kBar = {}, kCount = {};
+  STOCK_DATA.forEach(function(s){
+    klines[s.code] = [];
+    kBar[s.code] = { o: s.price, h: s.price, l: s.price, c: s.price };
+    kCount[s.code] = 1;
+  });
+  return { klines: klines, kBar: kBar, kCount: kCount };
+}
+var _initK = makeKState();
+var state = {
+  tick: 0,
+  nextEvent: 20,
+  speed: 1,
+  paused: false,
+  cash: INIT_CAPITAL,
+  positions: {},          // { CODE: { shares, avgCost } }
+  prices: makePrices(),   // { CODE: [最近 200 个 tick 价格] }
+  klines: _initK.klines,  // { CODE: [{o,h,l,c}] 最近 60 根 }
+  kBar: _initK.kBar,      // 当前正在合成的 K 线
+  kCount: _initK.kCount,  // 当前 K 线已含 tick 数
+  news: [],                // 最近 8 条，最新在前
+  ui: { sel: "BANK", mode: "line", qty: 100, filter: "all", search: "" }
+};
+
+/* ---------- 通用工具 ---------- */
+function stock(code){ return STOCK_MAP[code] || null; }
+function priceOf(code){ var a = state.prices[code]; return a[a.length - 1]; }
+function prevPriceOf(code){ var a = state.prices[code]; return a.length > 1 ? a[a.length - 2] : a[a.length - 1]; }
+function floorPrice(v){ return Math.max(1, Math.round(v * 100) / 100); }
+
+function randn(){ // Box-Muller 生成标准正态随机数
+  var u1 = Math.random(), u2 = Math.random();
+  while (u1 < 1e-12) u1 = Math.random();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+function randBetween(a, b){ return a + Math.random() * (b - a); }
+
+/* 金额/数量统一格式化（美元），避免 NaN 与浮点误差 */
+function num(v){ return isFinite(v) ? v : 0; }
+function fmtPrice(v){ return num(v).toFixed(2); }
+function fmtMoney(v){ return "$" + num(v).toFixed(2); }
+function fmtCash(v){
+  return "$" + num(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function fmtPct(v){
+  var p = num(v);
+  return (p > 0 ? "+" : "") + p.toFixed(1) + "%";
+}
+function fmtSigned(v){ // 带符号美元金额
+  var n = num(v);
+  return (n < 0 ? "-$" : "+$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/* ---------- DOM 与提示 ---------- */
+function $(id){ return document.getElementById(id); }
+function toast(msg, type){
+  var el = $("toast");
+  el.textContent = msg;
+  el.className = "show" + (type ? " " + type : "");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function(){ el.className = ""; }, 3500);
+  // 提示条入场：轻微上浮（WAAPI；结束帧留空回到 .show 的样式）
+  if (!reducedMotion && WAAPI && el.animate){
+    el.animate(
+      [{ opacity: 0, transform: "translate(-50%, 24px)" }, {}],
+      { duration: 300, easing: EASE }
+    );
+  }
+}
+
+/* ---------- 持久化：保存 / 加载 / 回退 ---------- */
+function saveState(){
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      v: SAVE_VERSION, tick: state.tick, nextEvent: state.nextEvent,
+      prices: state.prices, klines: state.klines,
+      kBar: state.kBar, kCount: state.kCount,
+      cash: state.cash, positions: state.positions, news: state.news
+    }));
+  } catch (e) { /* localStorage 不可用则静默忽略 */ }
+}
+
+/* 读取存档：仅接受 SAVE_VERSION 版本且全部 26 只股票数据齐全的存档；
+   旧版本（如只有 4 只股票的 v1 存档）或损坏存档一律整体丢弃，
+   保持新的初始状态，绝不部分恢复（避免 NaN / 缺数据）。 */
+function loadState(){
+  var d = null;
+  try { d = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) { d = null; }
+  if (!d || d.v !== SAVE_VERSION || !d.prices || !d.positions || !d.klines) return;
+
+  var ok = true, i, j, code, a;
+  // 校验：全部股票的 tick 数据须为 200 个合法正数价格
+  for (i = 0; i < STOCK_DATA.length; i++){
+    code = STOCK_DATA[i].code; a = d.prices[code];
+    if (!Array.isArray(a) || a.length !== TICKS_KEEP){ ok = false; break; }
+    for (j = 0; j < a.length; j++){
+      if (typeof a[j] !== "number" || !isFinite(a[j]) || a[j] < 1){ ok = false; break; }
+    }
+    if (!ok) break;
+  }
+  // 校验：K 线数据合法（每根 4 个正数，且 h>=l）
+  if (ok){
+    for (i = 0; i < STOCK_DATA.length; i++){
+      code = STOCK_DATA[i].code;
+      a = d.klines[code];
+      if (!Array.isArray(a)){ ok = false; break; }
+      for (j = 0; j < a.length; j++){
+        var b = a[j];
+        if (!b || typeof b.o !== "number" || typeof b.h !== "number" ||
+            typeof b.l !== "number" || typeof b.c !== "number" ||
+            !isFinite(b.o) || !isFinite(b.h) || !isFinite(b.l) || !isFinite(b.c) || b.h < b.l){
+          ok = false; break;
+        }
+      }
+      if (!ok) break;
+    }
+  }
+  if (!ok) return; // 整体丢弃，继续使用当前初始状态
+
+  state.tick = typeof d.tick === "number" ? d.tick : 0;
+  state.nextEvent = (typeof d.nextEvent === "number" && d.nextEvent > state.tick)
+    ? d.nextEvent : state.tick + Math.round(randBetween(EVENT_MIN, EVENT_MAX));
+  state.prices = d.prices;
+  state.klines = d.klines;
+  // K 线合成状态缺失或不合法时按当前价重建
+  var validKB = true;
+  for (i = 0; i < STOCK_DATA.length; i++){
+    code = STOCK_DATA[i].code;
+    var kb = d.kBar && d.kBar[code], kc = d.kCount && d.kCount[code];
+    if (!kb || typeof kb.o !== "number" || typeof kb.h !== "number" ||
+        typeof kb.l !== "number" || typeof kb.c !== "number" ||
+        typeof kc !== "number" || !isFinite(kb.o)){ validKB = false; break; }
+  }
+  if (validKB){
+    state.kBar = d.kBar;
+    state.kCount = d.kCount;
+  } else {
+    var rebuilt = makeKState();
+    STOCK_DATA.forEach(function(s){
+      var p = priceOf(s.code);
+      rebuilt.kBar[s.code] = { o: p, h: p, l: p, c: p };
+    });
+    state.kBar = rebuilt.kBar;
+    state.kCount = rebuilt.kCount;
+  }
+  state.cash = (typeof d.cash === "number" && isFinite(d.cash) && d.cash >= 0) ? d.cash : INIT_CAPITAL;
+  var pos = {};
+  for (i = 0; i < STOCK_DATA.length; i++){
+    code = STOCK_DATA[i].code;
+    var p = d.positions[code];
+    if (p && typeof p.shares === "number" && p.shares > 0 &&
+        typeof p.avgCost === "number" && p.avgCost > 0 && isFinite(p.avgCost)){
+      pos[code] = { shares: Math.floor(p.shares), avgCost: p.avgCost };
+    }
+  }
+  state.positions = pos;
+  state.news = (Array.isArray(d.news) ? d.news : []).slice(0, 8)
+    .filter(function(n){ return n && typeof n.text === "string"; });
+}
+
+/* ---------- 行情引擎 ---------- */
+function updatePrice(code){ // 新价 = 旧价 × (1 + 波动率 × 标准正态)
+  var s = STOCK_MAP[code];
+  var p = priceOf(code);
+  var np = Math.max(1, p * (1 + s.vol * randn()));
+  np = floorPrice(np);
+  state.prices[code].push(np);
+  if (state.prices[code].length > TICKS_KEEP) state.prices[code].shift();
+}
+
+function appendKline(code, price){
+  var b = state.kBar[code];
+  b.h = Math.max(b.h, price);
+  b.l = Math.min(b.l, price);
+  b.c = price;
+  state.kCount[code]++;
+  if (state.kCount[code] >= K_PER_TICK){
+    state.klines[code].push({ o: b.o, h: b.h, l: b.l, c: b.c });
+    if (state.klines[code].length > K_KEEP) state.klines[code].shift();
+    b.o = price; b.h = price; b.l = price; b.c = price;
+    state.kCount[code] = 1;
+  }
+}
+
+function doTick(){
+  state.tick++;
+  // 全部 26 只股票每个 tick 都更新价格与 K 线合成；
+  // 界面只重绘当前可见列表行和选中股票的图表（updateUI 内完成），每秒刷新不卡
+  for (var i = 0; i < STOCK_DATA.length; i++){
+    var code = STOCK_DATA[i].code;
+    updatePrice(code);
+    appendKline(code, priceOf(code));
+  }
+  if (state.tick >= state.nextEvent) triggerEvent();
+  if (state.tick % 5 === 0) saveState(); // 每 5 个 tick 保存一次（交易/重置/离开时仍立即保存）
+}
+
+/* ---------- 随机事件（全部为虚构模拟事件） ---------- */
+function updatePriceEvent(code, pct){ // pct 为带符号百分比
+  var np = floorPrice(priceOf(code) * (1 + pct / 100));
+  var arr = state.prices[code];
+  arr.push(np);
+  if (arr.length > TICKS_KEEP) arr.shift();
+  appendKline(code, np);
+}
+
+function triggerEvent(){
+  var ev = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+  var pct = randBetween(ev.minPct, ev.maxPct);
+  var pol = pct >= 0 ? "good" : "bad";
+  var text;
+  var affected = []; // 受影响的股票代码，用于事件闪烁动画
+
+  if (ev.target === "ANY"){
+    // 随机挑一只非 ETF 股票，{name} 替换为股票中文名
+    var cands = STOCK_DATA.filter(function(st){ return st.sector !== "etf"; });
+    var s = cands[Math.floor(Math.random() * cands.length)] || STOCK_DATA[0];
+    updatePriceEvent(s.code, pct);
+    affected.push(s.code);
+    text = ev.text.replace("{name}", s.name);
+  } else if (ev.target === "ALL"){
+    // 全市场事件：影响全部股票，ETF 板块影响幅度取一半
+    STOCK_DATA.forEach(function(st){
+      updatePriceEvent(st.code, st.sector === "etf" ? pct / 2 : pct);
+      affected.push(st.code);
+    });
+    text = ev.text;
+  } else {
+    // 板块级事件：影响该板块全部股票，{name} 替换为板块中文名
+    STOCK_DATA.forEach(function(st){
+      if (st.sector === ev.target){
+        updatePriceEvent(st.code, pct);
+        affected.push(st.code);
+      }
+    });
+    text = ev.text.replace("{name}", SECTOR_NAMES[ev.target] || ev.target);
+  }
+
+  // 新闻：最新在前，保留 8 条
+  state.news.unshift({
+    tick: state.tick, pol: pol, text: text,
+    pct: fmtPct(Math.abs(pct))
+  });
+  if (state.news.length > 8) state.news.pop();
+
+  // 事件闪烁标记：updateUI 中消费一次（受影响的股票行更强闪烁 + 新闻滑入）
+  state._eventFlash = { tick: state.tick, up: pol === "good", codes: affected };
+
+  // 重新排定下一次事件：间隔 15~30 个 tick（不重新设置会导致之后每个 tick 都触发事件）
+  state.nextEvent = state.tick + Math.round(randBetween(EVENT_MIN, EVENT_MAX));
+}
+
+/* ---------- 交易 ---------- */
+function parseQty(){
+  var raw = $("qty").value;
+  var q = parseInt(String(raw).trim(), 10);
+  if (isNaN(q) || q <= 0) return 0;
+  if (q > 10000) return 0;
+  state.ui.qty = q;
+  return q;
+}
+function doBuy(){
+  var q = parseQty();
+  if (!q){ toast("股数须为 1~10000 的正整数", "err"); return; }
+  var code = state.ui.sel, p = priceOf(code);
+  var cost = p * q;
+  if (cost > num(state.cash) + 1e-9){
+    toast("现金不足：买入 " + code + " " + q + " 股需 " + fmtMoney(cost) + "，当前现金 " + fmtCash(state.cash), "err");
+    return;
+  }
+  var pos = state.positions[code];
+  if (pos){
+    pos.avgCost = (pos.avgCost * pos.shares + p * q) / (pos.shares + q);
+    pos.shares += q;
+  } else {
+    state.positions[code] = { shares: q, avgCost: p };
+  }
+  state.cash = Math.round(num(state.cash - cost) * 100) / 100; // 取整到分
+  saveState();
+  state._fillFlash = { code: code, dir: "buy", seq: (state._fillFlash ? state._fillFlash.seq : 0) + 1 };
+  updateUI();
+  toast("已买入 " + code + " " + q + " 股 @ " + fmtMoney(p), "ok");
+}
+function doSell(){
+  var q = parseQty();
+  if (!q){ toast("股数须为 1~10000 的正整数", "err"); return; }
+  var code = state.ui.sel, p = priceOf(code);
+  var pos = state.positions[code];
+  if (!pos || pos.shares < q){
+    toast(pos ? "持仓不足：持有 " + code + " " + pos.shares + " 股" : "当前未持有 " + code + "，无法卖出", "err");
+    return;
+  }
+  pos.shares -= q;
+  if (pos.shares <= 0) delete state.positions[code];
+  state.cash = Math.round(num(state.cash + p * q) * 100) / 100; // 取整到分
+  saveState();
+  state._fillFlash = { code: code, dir: "sell", seq: (state._fillFlash ? state._fillFlash.seq : 0) + 1 };
+  updateUI();
+  toast("已卖出 " + code + " " + q + " 股 @ " + fmtMoney(p), "ok");
+}
+
+/* ---------- 动画工具（Web Animations API；只动 background-color / transform / opacity，
+     文字上不加 text-shadow / filter / blur；结束帧留空，回到元素原有样式） ---------- */
+var EASE = "cubic-bezier(.2,.8,.2,1)";
+var reducedMotion = false;
+var WAAPI = (function(){
+  try { return !!document.createElement("div").animate; } catch (e) { return false; }
+})();
+function animDur(){ // tick 动画时长 = min(700ms, 当前 tick 间隔 × 0.8)，最短 150ms（5 倍速下不堆积）
+  return Math.max(150, Math.min(700, (BASE_MS / state.speed) * 0.8));
+}
+/* 行闪烁：背景染涨跌色渐隐 + 价格文字 Y 位移/scale 回到原样（结束帧留空 → 选中行高亮不被覆盖） */
+function flashRow(row, up, alpha, dur){
+  if (reducedMotion || !WAAPI || !row.animate) return;
+  var col = up ? "rgba(255,92,92," + alpha + ")" : "rgba(0,229,161," + alpha + ")";
+  row.animate([{ "background-color": col }, {}], { duration: dur, easing: EASE });
+  var pe = row.querySelector(".p");
+  if (pe && pe.animate){
+    pe.animate(
+      [{ transform: "translateY(" + (up ? "-3" : "3") + "px) scale(1.04)" }, {}],
+      { duration: dur, easing: EASE }
+    );
+  }
+}
+
+/* 资产数字滚动：300ms easeOutCubic rAF 缓动，从当前显示值滚到新值；
+   新缓动从当前显示值开始；变化 < 0.005 美元不触发；文字颜色闪一下涨跌色再回原色 */
+var statDisp = {}, statRafId = {};
+function easeOutCubic(t){ return 1 - Math.pow(1 - t, 3); }
+function writeStat(el, def, v){
+  if (def.pnl){
+    el.textContent = fmtSigned(v) + "（" + fmtPct((v / INIT_CAPITAL) * 100) + "）";
+    el.className = "val " + (def.target >= 0 ? "pos" : "neg");
+  } else {
+    el.textContent = def.fmt(v);
+  }
+}
+function renderStats(cash, mv, total, pnl){
+  var defs = [
+    { id: "statCash",  key: "cash",  target: cash,  fmt: fmtCash },
+    { id: "statMv",    key: "mv",    target: mv,    fmt: fmtCash },
+    { id: "statTotal", key: "total", target: total, fmt: fmtCash },
+    { id: "statPnl",   key: "pnl",   target: pnl,   fmt: fmtSigned, pnl: true }
+  ];
+  for (var i = 0; i < defs.length; i++) animateStat(defs[i], $(defs[i].id));
+}
+/* 每个数字独立的缓动函数：from / def / el / t0 都是本调用的局部变量，
+   rAF 回调只读自己的局部值 —— 避免 var 闭包被下一轮循环覆盖，
+   导致现金/市值/总资产在有持仓后冻结（statDisp 与 statRafId 仍按 key 区分） */
+function animateStat(d, el){
+  var from = (statDisp[d.key] == null) ? d.target : statDisp[d.key];
+  if (Math.abs(d.target - from) < 0.005){
+    statDisp[d.key] = d.target;   // 变化小于 0.005 美元：不触发动画，直接定值
+    if (statRafId[d.key]){ cancelAnimationFrame(statRafId[d.key]); statRafId[d.key] = 0; }
+    writeStat(el, d, d.target);
+    return;
+  }
+  if (statRafId[d.key]){ cancelAnimationFrame(statRafId[d.key]); }
+  if (reducedMotion || state.paused || !("requestAnimationFrame" in window)){
+    statDisp[d.key] = d.target;
+    writeStat(el, d, d.target);
+    return;
+  }
+  // 颜色闪一下涨跌色再回原色（结束帧留空 → 回到 CSS class 颜色）
+  if (WAAPI && el.animate){
+    var col = d.target > from ? (cssVar("--up") || "#ff5c5c") : (cssVar("--down") || "#00e5a1");
+    el.animate([{ color: col }, {}], { duration: 600, easing: EASE });
+  }
+  var DUR = 300, t0 = performance.now(), key = d.key;
+  statRafId[key] = requestAnimationFrame(function step(now2){
+    var t = Math.min(1, (now2 - t0) / DUR);
+    var v = from + (d.target - from) * easeOutCubic(t);
+    statDisp[key] = v; // 记录当前显示值：下一轮缓动从这里开始
+    writeStat(el, d, v);
+    statRafId[key] = (t < 1) ? requestAnimationFrame(step) : 0;
+  });
+}
+
+/* ---------- 图表（Canvas 透明背景，适配高分屏；每次只重绘选中股票；
+     rAF 驱动末端光圈与当前价线——rAF 里只重绘 canvas，不碰 DOM） ---------- */
+var cv = null, ctx = null, hover = null, pulseRaf = 0;
+
+function setupCanvas(){
+  cv = $("chart");
+  ctx = cv ? cv.getContext("2d") : null;
+  if (cv){
+    cv.addEventListener("mousemove", function(e){
+      var r = cv.getBoundingClientRect();
+      hover = { x: e.clientX - r.left, y: e.clientY - r.top };
+      drawChart();
+    });
+    cv.addEventListener("mouseleave", function(){ hover = null; drawChart(); });
+    if (typeof ResizeObserver !== "undefined"){
+      new ResizeObserver(function(){ drawChart(); }).observe(cv);
+    } else {
+      window.addEventListener("resize", drawChart);
+    }
+  }
+}
+
+function cssVar(name){
+  var v = getComputedStyle(document.documentElement).getPropertyValue(name);
+  return v.trim() || "";
+}
+
+/* 图表颜色缓存：初始化时读一次 CSS 变量，drawChart 每帧直接用，不再调 getComputedStyle */
+var COLORS = {
+  up:   cssVar("--up")   || "#ff5c5c",
+  down: cssVar("--down") || "#00e5a1",
+  gold: cssVar("--gold") || "#ffd968",
+  muted:cssVar("--muted")|| "#93a1bf"
+};
+
+/* 末端脉冲循环：页面隐藏 / 暂停 / reduced-motion / K 线模式下停止（K 线无光圈，rAF 空转无意义） */
+function pulseLoop(now){
+  pulseRaf = 0;
+  if (reducedMotion || state.paused || document.hidden || state.ui.mode === "k") return;
+  drawChart(now);
+  pulseRaf = requestAnimationFrame(pulseLoop);
+}
+function startPulse(){
+  if (pulseRaf || reducedMotion || state.paused || document.hidden || state.ui.mode === "k") return;
+  pulseRaf = requestAnimationFrame(pulseLoop);
+}
+function stopPulse(){
+  if (pulseRaf){ cancelAnimationFrame(pulseRaf); pulseRaf = 0; }
+}
+
+function drawChart(now){
+  if (!ctx) return;
+  var W = cv.clientWidth || 600, H = cv.clientHeight || 280;
+  var dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);   // 透明背景，让玻璃质感透出
+
+  var sel = state.ui.sel, mode = state.ui.mode;
+  var colUp = COLORS.up, colDn = COLORS.down, colGold = COLORS.gold; // 颜色在 drawChart 外缓存，避免每帧 getComputedStyle
+  var colGrid = "rgba(255,255,255,.16)";        // 网格/轴线：低透明度白线
+
+  // K 线模式把正在合成中的蜡烛（state.kBar）也画出来，保证从第一秒起图表不空白；
+  // 总量（含合成中）截断为最后 K_KEEP 根：最老一根不会探进左侧价格标签区
+  var kdata = state.klines[sel] || [], kb = state.kBar[sel];
+  var show, n;
+  if (mode === "line"){
+    show = state.prices[sel] || [];
+    n = show.length;
+  } else {
+    show = kdata.slice();
+    if (kb && isFinite(kb.o) && isFinite(kb.h) && isFinite(kb.l) && isFinite(kb.c)){
+      show.push({ o: kb.o, h: kb.h, l: kb.l, c: kb.c });
+    }
+    if (show.length > K_KEEP) show = show.slice(-K_KEEP);
+    n = show.length;
+  }
+  if (n === 0) return;
+
+  // 计算数据极值（K 线用影线范围）
+  var dMin = Infinity, dMax = -Infinity, i;
+  if (mode === "line"){
+    for (i = 0; i < n; i++){ if (show[i] < dMin) dMin = show[i]; if (show[i] > dMax) dMax = show[i]; }
+  } else {
+    for (i = 0; i < n; i++){ if (show[i].l < dMin) dMin = show[i].l; if (show[i].h > dMax) dMax = show[i].h; }
+  }
+  if (!isFinite(dMin) || !isFinite(dMax)) return;
+  // 价格范围过小时以中间价为中心上下各扩 1%，避免线贴在底边；正常范围加 6% 留白
+  var min, max;
+  var rawSpan = dMax - dMin, mid = (dMin + dMax) / 2;
+  if (rawSpan < Math.max(1e-9, mid * 0.02)){
+    min = mid * 0.99; max = mid * 1.01;
+  } else {
+    min = dMin - rawSpan * 0.06; max = dMax + rawSpan * 0.06;
+  }
+  var span = max - min;
+
+  var padL = 46, padR = 10, padT = 10, padB = 10;
+  var px = padL, py = padT, pw = W - padL - padR, ph = H - padT - padB;
+  if (pw <= 0 || ph <= 0) return;
+
+  function yPos(v){ return py + ph - ((v - min) / span) * ph; }
+  // K 线：固定槽位宽度（按保留上限 K_KEEP 均分绘图区），蜡烛靠右对齐（最新一根在最右侧）；
+  // 数据很少时槽位仍然很宽，蜡烛实体宽度另设上限，避免被拉成巨条
+  var kSlot = Math.max(1, pw / K_KEEP);
+  function xAt(i2){
+    if (mode === "line") return px + (n - 1 === 0 ? pw / 2 : (i2 / (n - 1)) * pw);
+    return px + pw - (n - 1 - i2) * kSlot - kSlot / 2; // 第 i2 根距右端 (n-1-i2) 个槽位
+  }
+
+  // 网格（低透明度白线）
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = colGrid;
+  ctx.fillStyle = "rgba(230,236,255,.75)";
+  ctx.font = "11px 'Microsoft YaHei', sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  for (i = 0; i < 3; i++){
+    var v = min + span * (i === 0 ? 0 : i === 1 ? 0.5 : 1);
+    var yy = Math.round(yPos(v)) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(px, yy); ctx.lineTo(px + pw, yy);
+    ctx.stroke();
+    ctx.fillText("$" + v.toFixed(2), 8, yy);
+  }
+  // 最高价 / 最低价 标签（右侧，标注真实数据极值）
+  ctx.fillStyle = colUp;
+  ctx.textAlign = "right";
+  ctx.fillText("高 $" + fmtPrice(dMax), px + pw - 2, py + 8);
+  ctx.fillStyle = colDn;
+  ctx.fillText("低 $" + fmtPrice(dMin), px + pw - 2, py + ph - 8);
+
+  var lastP = show[n - 1];
+  var lastX = xAt(n - 1), lastY = yPos(lastP);
+
+  if (mode === "line"){
+    // 折线：2px 金色主线
+    ctx.beginPath();
+    ctx.strokeStyle = colGold;
+    ctx.lineWidth = 2;
+    for (i = 0; i < n; i++){
+      var xx = xAt(i), yy2 = yPos(show[i]);
+      if (i === 0) ctx.moveTo(xx, yy2); else ctx.lineTo(xx, yy2);
+    }
+    ctx.stroke();
+
+    // 当前价贯穿虚线 + 右侧价格标签（涨红跌绿）
+    var dirUp = n > 1 ? (lastP >= show[n - 2]) : true;
+    var lineCol = dirUp ? "rgba(255,92,92,.5)" : "rgba(0,229,161,.5)";
+    ctx.strokeStyle = lineCol;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    var dyy = Math.round(lastY) + 0.5;
+    ctx.beginPath(); ctx.moveTo(px, dyy); ctx.lineTo(px + pw, dyy); ctx.stroke();
+    ctx.setLineDash([]);
+    var label = "$" + fmtPrice(lastP);
+    ctx.font = "11px 'Microsoft YaHei', sans-serif";
+    var lw = ctx.measureText(label).width + 10;
+    var ly2 = Math.max(py + 2, Math.min(py + ph - 18, lastY - 9));
+    ctx.fillStyle = dirUp ? colUp : colDn;
+    ctx.fillRect(px + pw - lw - 2, ly2, lw, 18);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.fillText(label, px + pw - 2 - lw / 2, ly2 + 9);
+
+    // 末端扩散光圈（rAF 驱动：半径 4 → 14px，透明度 .5 → 0，周期 1.2s）
+    var pulseOn = !reducedMotion && !state.paused && !document.hidden;
+    if (pulseOn){
+      var t = (now == null) ? performance.now() : now;
+      var ph2 = (t % 1200) / 1200;
+      var rr = 4 + 10 * ph2;
+      var aa = 0.5 * (1 - ph2);
+      ctx.beginPath();
+      ctx.strokeStyle = dirUp ? "rgba(255,92,92," + aa.toFixed(3) + ")" : "rgba(0,229,161," + aa.toFixed(3) + ")";
+      ctx.lineWidth = 1.5;
+      ctx.arc(lastX, lastY, rr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // 末端实心点
+    ctx.beginPath();
+    ctx.fillStyle = colGold;
+    ctx.arc(lastX, lastY, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // K 线：影线 + 实体，收>开 红，否则 绿（含正在合成中的最后一根）
+    var body = Math.min(14, Math.max(1, Math.floor(kSlot * 0.62))); // 实体宽度上限 14px
+    for (i = 0; i < n; i++){
+      var c = show[i];
+      var up = c.c >= c.o;
+      var col = up ? colUp : colDn;
+      var cx = xAt(i);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx, yPos(c.h));
+      ctx.lineTo(cx, yPos(c.l));
+      ctx.stroke();
+      var yTop = yPos(Math.max(c.o, c.c));
+      var yBot = yPos(Math.min(c.o, c.c));
+      var h2 = Math.max(1, yBot - yTop);
+      ctx.fillStyle = col;
+      ctx.fillRect(cx - body / 2, yTop, body, h2);
+    }
+  }
+
+  // 十字线 + 悬停取值
+  if (hover && hover.x >= px && hover.x <= px + pw && hover.y >= py && hover.y <= py + ph){
+    var idx = 0;
+    if (mode === "line") idx = Math.round(((hover.x - px) / pw) * (n - 1));
+    else {
+      idx = n - 1 - Math.floor(((px + pw) - hover.x) / kSlot); // 与靠右对齐的槽位同步
+      // 数据不足 K_KEEP 根时，左侧是空槽位：鼠标落在空槽上则不画十字线与数值标签
+      if (n < K_KEEP && hover.x < px + pw - n * kSlot) return;
+    }
+    idx = Math.max(0, Math.min(n - 1, idx));
+    var hx = xAt(idx), hv = mode === "line" ? show[idx] : show[idx].c;
+    var hy = yPos(hv);
+    ctx.strokeStyle = "rgba(255,255,255,.55)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(hx, py); ctx.lineTo(hx, py + ph);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.fillStyle = colGold;
+    ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    var label2 = mode === "line"
+      ? "价格 $" + fmtPrice(hv)
+      : "开 $" + fmtPrice(show[idx].o) + " 高 $" + fmtPrice(show[idx].h) +
+        " 低 $" + fmtPrice(show[idx].l) + " 收 $" + fmtPrice(show[idx].c);
+    ctx.font = "12px 'Microsoft YaHei', sans-serif";
+    var tw = ctx.measureText(label2).width + 12;
+    var tx = hx + 8;
+    if (tx + tw > px + pw) tx = hx - tw - 8;
+    var ty = hy - 22;
+    if (ty < py) ty = py + 4;
+    ctx.fillStyle = "rgba(10,14,26,.85)";
+    ctx.fillRect(tx, ty, tw, 20);
+    ctx.fillStyle = colGold;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label2, tx + 6, ty + 10);
+  }
+}
+
+/* ---------- 界面刷新 ---------- */
+/* 板块筛选标签（玻璃小号按钮；初始高亮按 state.ui.filter，保证加载/重置后"全部"高亮） */
+function buildSectorTabs(){
+  var box = $("sectorTabs");
+  if (!box) return;
+  box.innerHTML = "";
+  var defs = [{ code: "all", name: "全部" }].concat(SECTORS);
+  defs.forEach(function(t){
+    var b = document.createElement("button");
+    b.textContent = t.name;
+    b.dataset.sector = t.code;
+    if (t.code === state.ui.filter) b.classList.add("on");
+    b.addEventListener("click", function(){
+      state.ui.filter = t.code;
+      for (var i = 0; i < box.children.length; i++)
+        box.children[i].classList.toggle("on", box.children[i].dataset.sector === t.code);
+      renderStockList();
+      updateUI(); // 刷新可见行的价格
+    });
+    box.appendChild(b);
+  });
+}
+
+/* 板块 + 搜索叠加过滤，重建列表行（行本身不加 backdrop-filter，保持流畅）；
+   重建前记录 scrollTop，重建后恢复，避免筛选时滚动跳回顶部 */
+function renderStockList(){
+  var box = $("stockList");
+  if (!box) return;
+  var st = box.scrollTop;
+  box.innerHTML = "";
+  var f = state.ui.filter, q = state.ui.search;
+  STOCK_DATA.forEach(function(s){
+    if (f !== "all" && s.sector !== f) return;
+    if (q){
+      var inCode = s.code.toLowerCase().indexOf(q) >= 0;
+      var inName = s.name.toLowerCase().indexOf(q) >= 0;
+      if (!inCode && !inName) return;
+    }
+    var row = document.createElement("div");
+    row.className = "stockrow";
+    row.dataset.code = s.code;
+    row.dataset.last = String(priceOf(s.code)); // 记录上次显示的价格，用于"真的变了才动画"
+    row.innerHTML =
+      '<div class="sinfo"><b>' + s.code + '</b><span class="sname">' + s.name + '</span></div>' +
+      '<div class="sprice"><div class="p muted">-</div><div class="c muted">-</div></div>';
+    row.addEventListener("click", function(){
+      var code = this.dataset.code, s = STOCK_MAP[code];
+      if (!s) return;
+      state.ui.sel = code;
+      $("chartTitle").textContent = s.code + " " + s.name;
+      // 只切换 .sel 高亮，不重建列表（避免滚动位置跳回顶部）
+      for (var j = 0; j < box.children.length; j++)
+        box.children[j].classList.toggle("sel", box.children[j].dataset.code === code);
+      updateUI();
+      drawChart(performance.now());
+    });
+    box.appendChild(row);
+  });
+  box.scrollTop = st;
+}
+
+var _lastNewsKey = null; // 新闻栏去重建：只有最新一条（tick|text）变化时才重建
+function renderNews(animateNew){
+  var ul = $("newsList"), em = $("newsEmpty");
+  var top = state.news[0];
+  var key = top ? (top.tick + "|" + top.text) : "";
+  if (key === _lastNewsKey) return;   // 内容没变：不重建
+  _lastNewsKey = key;
+  ul.innerHTML = "";
+  if (state.news.length === 0){ em.style.display = ""; return; }
+  em.style.display = "none";
+  for (var i = 0; i < state.news.length; i++){
+    var nw = state.news[i];
+    var li = document.createElement("li");
+    li.className = nw.pol === "good" ? "good" : "bad";
+    var tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = (nw.pol === "good" ? "+" : "-") + (typeof nw.pct === "string" ? nw.pct.replace(/^[+-]/, "") : Math.abs(num(nw.pct)).toFixed(1) + "%");
+    var sp = document.createElement("span");
+    sp.className = "ntick";
+    sp.textContent = "T" + nw.tick;
+    li.appendChild(tag);
+    li.appendChild(sp);
+    li.appendChild(document.createTextNode(" " + nw.text));
+    ul.appendChild(li);
+    // 新条目从上方滑入（translateY(-8px) + opacity 0 → 1，350ms；只对新的一条做动画）
+    if (i === 0 && animateNew && !reducedMotion && WAAPI && li.animate){
+      li.animate(
+        [{ transform: "translateY(-8px)", opacity: 0 }, {}],
+        { duration: 350, easing: EASE }
+      );
+    }
+  }
+}
+
+function updateUI(){
+  var i, code, s, p, prev, chg, el, fpnl;
+
+  /* 股票列表：只刷新当前可见的行；价格真的变了才触发小动画 */
+  var box = $("stockList");
+  for (i = 0; i < box.children.length; i++){
+    el = box.children[i];
+    code = el.dataset.code;
+    if (!STOCK_MAP[code]) continue; // 防御：不存在的代码直接跳过
+    p = priceOf(code);
+    prev = prevPriceOf(code);
+    chg = prev > 0 ? (p - prev) / prev * 100 : 0;
+    var pe = el.querySelector(".p");
+    pe.textContent = fmtMoney(p);
+    pe.className = "p " + (chg > 0 ? "pos" : chg < 0 ? "neg" : "muted");
+    var ce = el.querySelector(".c");
+    ce.textContent = fmtPct(chg);
+    ce.className = "c " + (chg > 0 ? "pos" : chg < 0 ? "neg" : "muted");
+    el.classList.toggle("sel", code === state.ui.sel);
+    if (String(p) !== el.dataset.last){
+      el.dataset.last = String(p);
+      flashRow(el, chg > 0, 0.22, animDur()); // 行背景染涨跌色(.22) + 价格位移 ±3px/scale
+    }
+  }
+  /* 事件闪烁：受影响的股票行更强闪烁（.4，1 秒），每个事件只消费一次 */
+  var evf = state._eventFlash;
+  if (evf && state._flashTick !== evf.tick && !reducedMotion){
+    state._flashTick = evf.tick;
+    var aff = {};
+    for (i = 0; i < evf.codes.length; i++) aff[evf.codes[i]] = 1;
+    for (i = 0; i < box.children.length; i++){
+      el = box.children[i];
+      if (aff[el.dataset.code]) flashRow(el, evf.up, 0.4, 1000);
+    }
+  }
+
+  /* 资产（数字滚动缓动 + 颜色闪烁） */
+  var mv = 0, pos = state.positions;
+  for (code in pos){
+    if (!pos.hasOwnProperty(code)) continue;
+    s = STOCK_MAP[code];
+    var pp = s ? priceOf(code) : 0;
+    mv += num(pos[code].shares * pp);
+  }
+  var cash = num(state.cash), total = num(cash + mv);
+  var pnl = num(total - INIT_CAPITAL);
+  renderStats(cash, mv, total, pnl);
+
+  /* 持仓表：代码集合没变化时只原地刷新单元格文本/颜色（不打断成交闪烁动画），
+     有增减或"暂无持仓"提示变化时才整体重建 */
+  var body = $("posBody");
+  var posCodes = [];
+  for (code in pos){ if (pos.hasOwnProperty(code)) posCodes.push(code); }
+  posCodes.sort();
+  var curCodes = body.getAttribute("data-codes") || "";
+  var changed = posCodes.join(",") !== curCodes;
+  if (changed){
+    body.setAttribute("data-codes", posCodes.join(","));
+    var rows = "";
+    for (i = 0; i < posCodes.length; i++){
+      code = posCodes[i];
+      s = STOCK_MAP[code];
+      pp = s ? priceOf(code) : 0;
+      fpnl = (pp - num(pos[code].avgCost)) * pos[code].shares;
+      rows += "<tr data-code='" + code + "'><td>" + code + "</td><td>" + (s ? SECTOR_NAMES[s.sector] || s.sector : "—") +
+              "</td><td>" + pos[code].shares +
+              "</td><td>" + fmtMoney(pos[code].avgCost) + "</td><td>" + fmtMoney(pp) +
+              "</td><td class='" + (fpnl >= 0 ? "pos" : "neg") + "'>" + fmtSigned(fpnl) + "</td></tr>";
+    }
+    body.innerHTML = rows || '<tr class="tblhint"><td colspan="6">暂无持仓</td></tr>';
+  } else if (posCodes.length > 0){
+    // 集合不变：逐行刷新股数 / 现价 / 盈亏 文本与颜色（代码、板块、成本价基本不变，但也一并刷新以防合并均价变化）
+    for (i = 0; i < posCodes.length; i++){
+      code = posCodes[i];
+      var tr = body.querySelector("[data-code='" + code + "']");
+      if (!tr) continue;
+      s = STOCK_MAP[code];
+      pp = s ? priceOf(code) : 0;
+      fpnl = (pp - num(pos[code].avgCost)) * pos[code].shares;
+      var tds = tr.children;
+      tds[0].textContent = code;
+      tds[1].textContent = s ? SECTOR_NAMES[s.sector] || s.sector : "—";
+      tds[2].textContent = pos[code].shares;
+      tds[3].textContent = fmtMoney(pos[code].avgCost);
+      tds[4].textContent = fmtMoney(pp);
+      tds[5].textContent = fmtSigned(fpnl);
+      tds[5].className = fpnl >= 0 ? "pos" : "neg";
+    }
+  }
+  var ff = state._fillFlash;
+  if (ff && state._fillFlashApplied !== ff.seq && !reducedMotion){
+    state._fillFlashApplied = ff.seq;
+    var prow = body.querySelector("[data-code='" + ff.code + "']");
+    if (prow && prow.animate){
+      // 买入闪涨色（红），卖出闪跌色（绿）
+      prow.animate(
+        [{ "background-color": ff.dir === "buy" ? "rgba(255,92,92,.25)" : "rgba(0,229,161,.25)" }, {}],
+        { duration: 1000, easing: EASE }
+      );
+    }
+  }
+
+  /* 新闻（内容变化才重建；新条目滑入动画） */
+  renderNews(!!state._eventFlash);
+
+  /* 交易面板提示 */
+  var sel = state.ui.sel;
+  if (STOCK_MAP[sel]){
+    $("tradeHint").textContent = "现价 " + fmtMoney(priceOf(sel)) +
+      " · 持有 " + ((pos[sel] ? pos[sel].shares : 0)) + " 股";
+  } else {
+    $("tradeHint").textContent = "未选择股票";
+  }
+
+  drawChart(performance.now()); // 只重绘选中股票的图表
+}
+
+/* ---------- 主循环 ---------- */
+var _intervalId = null;
+function startInterval(){
+  if (state.paused) return;
+  stopInterval();
+  var ms = BASE_MS / state.speed;
+  _intervalId = setInterval(tickOnce, ms);
+}
+function stopInterval(){
+  if (_intervalId != null){ clearInterval(_intervalId); _intervalId = null; }
+}
+function tickOnce(){
+  doTick();
+  updateUI();
+}
+
+/* ---------- 玻璃效果：磨砂支持检测（含 -webkit- 前缀，避免旧版 Safari 误判）
+        + 折射渐进增强 + 鼠标跟随高光 ---------- */
+function setupGlassFx(){
+  var root = document.documentElement;
+  // 1) backdrop-filter / -webkit-backdrop-filter 都不支持 → 不透明深色卡片回退
+  var bfOk = false;
+  try {
+    bfOk = CSS.supports("backdrop-filter", "blur(20px)") ||
+           CSS.supports("-webkit-backdrop-filter", "blur(20px)");
+  } catch (e) { bfOk = false; }
+  if (!bfOk){
+    root.classList.add("no-glass");
+    return;
+  }
+  // 2) 折射渐进增强：须同时满足 ① CSS.supports 检测通过（backdrop-filter 可引用 SVG filter）
+  //    ② Chromium 内核（userAgentData.brands 含 "Chromium"；无该 API 的浏览器一律不启用），
+  //    支持则加 html.refr，仅图表卡片【背景层】叠加 url(#refract)（位于文字之下，
+  //    只扭曲页面背景，不扭曲卡片内容）。不支持（Safari / Firefox）则不加，
+  //    其余玻璃效果（blur + 高光渐变）照常，界面不受影响。
+  var refrOk = false;
+  try {
+    refrOk = CSS.supports("backdrop-filter", "url(#refract)");
+    if (refrOk){
+      // 必须同时是 Chromium 内核：userAgentData.brands 含 "Chromium"；
+      // 没有该 API 的浏览器（旧版 Chrome / 其他内核）一律不启用折射
+      var isChromium = false;
+      if (navigator.userAgentData && Array.isArray(navigator.userAgentData.brands)){
+        isChromium = navigator.userAgentData.brands.some(function(b){
+          return b && String(b.brand).toLowerCase().indexOf("chromium") >= 0;
+        });
+      }
+      refrOk = isChromium;
+    }
+  } catch (e) { refrOk = false; }
+  if (refrOk) root.classList.add("refr");
+  // prefers-reduced-motion / reduced-transparency 由 CSS 媒体查询处理
+
+  // 3) 鼠标跟随径向高光：mousemove 只记录坐标，requestAnimationFrame 节流写 CSS 变量
+  var glassEls = Array.prototype.slice.call(document.querySelectorAll(".glass"));
+  var px = 0, py = 0, rafId = 0;
+  document.addEventListener("mousemove", function(e){
+    px = e.clientX; py = e.clientY;
+    if (!rafId){
+      rafId = requestAnimationFrame(function(){
+        rafId = 0;
+        for (var i = 0; i < glassEls.length; i++){
+          var el = glassEls[i];
+          var r = el.getBoundingClientRect();
+          var inside = px >= r.left && px <= r.right && py >= r.top && py <= r.bottom;
+          el.style.setProperty("--glow", inside ? "1" : "0");
+          if (inside){
+            el.style.setProperty("--mx", ((px - r.left) / Math.max(1, r.width) * 100).toFixed(1) + "%");
+            el.style.setProperty("--my", ((py - r.top) / Math.max(1, r.height) * 100).toFixed(1) + "%");
+          }
+        }
+      });
+    }
+  });
+}
+
+/* ---------- reduced-motion：matchMedia 判断并监听变化 ---------- */
+function setupReducedMotion(){
+  try {
+    if (typeof matchMedia === "function"){
+      var rmq = matchMedia("(prefers-reduced-motion: reduce)");
+      reducedMotion = rmq.matches;
+      var onRm = function(e){
+        reducedMotion = e.matches;
+        if (reducedMotion) stopPulse(); else startPulse();
+      };
+      if (rmq.addEventListener) rmq.addEventListener("change", onRm);
+      else if (rmq.addListener) rmq.addListener(onRm);
+    }
+  } catch (e) { /* 忽略 */ }
+}
+
+/* ---------- 控制按钮 ---------- */
+function setSpeed(sp){
+  state.speed = sp;
+  for (var i = 0; i < 3; i++){
+    var b = $("spd" + (i === 0 ? 1 : i === 1 ? 2 : 5));
+    b.classList.toggle("on", [1,2,5][i] === sp);
+  }
+  if (!state.paused) startInterval();
+}
+function togglePause(){
+  state.paused = !state.paused;
+  if (state.paused){
+    stopInterval();
+    stopPulse(); // 暂停时停止末端脉冲
+    drawChart(performance.now()); // 重绘一次：去掉末端光圈（K 线模式无光圈，无影响）
+  } else {
+    startInterval();
+    startPulse();
+  }
+  $("btnPause").textContent = state.paused ? "继续" : "暂停";
+  $("pausedBadge").hidden = !state.paused;
+}
+function resetAll(){
+  stopInterval();
+  try { localStorage.removeItem(LS_KEY); } catch (e) {}
+  state.tick = 0;
+  state.nextEvent = 20;
+  state.speed = 1;
+  state.paused = false;
+  state.cash = INIT_CAPITAL;
+  state.positions = {};
+  state.prices = makePrices();   // 全部 26 只股票价格重置
+  var k2 = makeKState();          // 全部 K 线合成状态重置
+  state.klines = k2.klines;
+  state.kBar = k2.kBar;
+  state.kCount = k2.kCount;
+  state.news = [];
+  state._eventFlash = null; state._flashTick = 0;
+  state._fillFlash = null; state._fillFlashApplied = 0;
+  _lastNewsKey = null;
+  for (var k in statRafId){            // 取消进行中的数字滚动动画，避免 reset 后闪回旧值
+    if (statRafId[k]) cancelAnimationFrame(statRafId[k]);
+  }
+  statDisp = {}; statRafId = {};
+  state.ui.sel = "BANK";
+  state.ui.mode = "line";
+  state.ui.filter = "all";       // 筛选复位后 buildSectorTabs 会按此高亮"全部"
+  state.ui.search = "";
+  state.ui.qty = 100;
+  $("qty").value = "100";
+  $("stockSearch").value = "";
+  $("chartTitle").textContent = "BANK 稳健银行";
+  $("btnLine").classList.add("on");
+  $("btnK").classList.remove("on");
+  for (var i = 0; i < 3; i++) $("spd" + [1,2,5][i]).classList.toggle("on", [1,2,5][i] === 1);
+  $("btnPause").textContent = "暂停";
+  $("pausedBadge").hidden = true;
+  buildSectorTabs();  // 按 state.ui.filter 重置标签高亮为"全部"
+  renderStockList();
+  saveState();
+  updateUI();
+  startInterval();
+  startPulse();
+  toast("已重置为初始状态（现金 " + fmtCash(INIT_CAPITAL) + "）", "ok");
+}
+
+/* ---------- 启动 ---------- */
+function init(){
+  loadState();
+  buildSectorTabs();
+  renderStockList();
+  var sel = STOCK_MAP[state.ui.sel] ? state.ui.sel : "BANK"; // 防御：存档里选中失效时回退
+  state.ui.sel = sel;
+  $("chartTitle").textContent = stock(sel).code + " " + stock(sel).name;
+  $("qty").value = String(state.ui.qty);
+  updateUI();
+  startInterval();
+  startPulse();
+  saveState();
+}
+
+setupReducedMotion();
+setupCanvas();
+setupGlassFx();
+init();
+
+/* 页面隐藏时停止脉冲 rAF（后台不空转），并立即保存一次（与每 5 tick 的周期保存互补） */
+document.addEventListener("visibilitychange", function(){
+  if (document.hidden){ stopPulse(); saveState(); }
+  else startPulse();
+});
+
+/* 关闭窗口/刷新前再保存一次，确保最新状态不丢 */
+window.addEventListener("beforeunload", saveState);
+
+/* 绑定控件 */
+$("btnLine").addEventListener("click", function(){
+  state.ui.mode = "line";
+  $("btnLine").classList.add("on");
+  $("btnK").classList.remove("on");
+  startPulse(); // 切回走势图：恢复末端光圈
+  drawChart(performance.now());
+});
+$("btnK").addEventListener("click", function(){
+  state.ui.mode = "k";
+  $("btnK").classList.add("on");
+  $("btnLine").classList.remove("on");
+  stopPulse();  // K 线模式无光圈：停止脉冲 rAF 循环
+  drawChart(performance.now());
+});
+$("spd1").addEventListener("click", function(){ setSpeed(1); });
+$("spd2").addEventListener("click", function(){ setSpeed(2); });
+$("spd5").addEventListener("click", function(){ setSpeed(5); });
+$("btnPause").addEventListener("click", togglePause);
+$("btnReset").addEventListener("click", resetAll);
+$("btnBuy").addEventListener("click", doBuy);
+$("btnSell").addEventListener("click", doSell);
+$("qty").addEventListener("input", function(){
+  var q = parseInt(String(this.value).trim(), 10);
+  state.ui.qty = (!isNaN(q) && q > 0) ? q : 100;
+});
+/* 搜索框：实时过滤（与板块筛选叠加） */
+$("stockSearch").addEventListener("input", function(){
+  var v = String(this.value).trim().toLowerCase();
+  state.ui.search = v;
+  renderStockList();
+  updateUI();
+});
+
+})();
+</script>
+</body>
+</html>
+</template>
+
+
+
+
+<script>
+'use strict';
+
+/* ============================================================
+   ===== PROJECT REGISTRY：新增项目时在此追加一项 =====
+   每项字段说明：
+     slug      英文短名，全局唯一，决定 hash 路由（#/p/<slug>）和
+               template 的 id（project-<slug>），两者必须对应
+     title     项目名
+     emoji     卡片/封面用的 emoji（不用图片）
+     cover     封面渐变（CSS background 值，如 linear-gradient(...)）
+     summary   一句话简介（卡片上显示）
+     description 详细介绍（简介页显示）
+     howToPlay 玩法 / 说明（简介页显示）
+     tags      标签数组
+     date      创建日期
+     src       （可选）外部大文件项目的 HTML 文件名（相对路径，与 index.html
+               同目录部署）。写了 src 就不用写同名 template；不写则默认
+               从 <template id="project-<slug>"> 取源码。
+   追加完一项后，再到上方 PROJECT TEMPLATES 区追加一个同名 template
+   （大文件项目除外：它们只填 src 字段，不塞进主文件）。
+   ============================================================ */
+const PROJECTS = [
+  {
+    slug: 'fireworks',
+    title: '点击烟花',
+    emoji: '🎆',
+    cover: 'linear-gradient(135deg, #312e81 0%, #7c3aed 55%, #db2777 100%)',
+    summary: '点一下屏幕，看一朵烟花在夜色里绽放。',
+    description: '一个用 Canvas + requestAnimationFrame 写的迷你烟花小动画：点击（或触摸）画布任意位置，会发射一枚烟花弹，飞到指定位置炸开成几十颗带重力和拖尾效果的彩色粒子；每隔 1.5 秒还会自动放一朵，保证画面不会空。所有代码都写在它自己的 template 里，运行在沙箱 iframe 中，与主站完全隔离——这就是以后追加你真实项目的模板示例。',
+    howToPlay: '点击 / 触摸画布任意位置即可发射一枚烟花；不动也会有自动烟花持续绽放。照「点击烟花」的方式追加你的第一个项目：在注册表加一项、在 templates 区加一个 template，列表、简介页、路由全部自动生成。',
+    tags: ['Canvas', '互动小动画', '示例'],
+    date: '2026-11-28',
+  },
+  {
+    slug: 'stock',
+    title: '股票模拟器',
+    emoji: '📈',
+    cover: 'linear-gradient(135deg, #0b132b 0%, #1d2a52 55%, #00e5a1 100%)',
+    summary: '10 万美元起步，在 26 只模拟股票里低买高卖，随机事件与新闻随时来袭。',
+    description: '一款实时行情模拟交易游戏：内置 26 只分板块（科技 / 医药 / 能源 / 金融等）的模拟股票，价格由程序随机游走生成，并叠加虚构的个股与板块级新闻事件（财报、利好、利空……），分时图与 K 线图实时刷新。初始资金 10 万美元，可随时买卖持仓、切换图表、暂停或加速行情，并随时重新开始。价格纯属模拟，仅供娱乐，不构成投资建议。',
+    howToPlay: '用初始资金买入看好的股票，涨到目标价后卖出获利；盯紧右侧新闻栏，利好利空事件会瞬间冲击个股和板块。可以切换 K 线 / 分时图，暂停或倍速行情，「重新开始」清空持仓从头再来。',
+    tags: ['Canvas', '模拟经营', '理财'],
+    date: '2026-11-29',
+  },
+  {
+    slug: 'ip',
+    title: 'IP 检查员',
+    emoji: '🛂',
+    cover: 'linear-gradient(135deg, #1c1917 0%, #44403c 45%, #f59e0b 100%)',
+    // src：外部大文件项目——源码不内联进 index.html，运行时 fetch 此文件
+    // （与 index.html 同目录 / 仓库根目录部署）。不写此字段 = 走 template。
+    src: 'ip_please.html',
+    summary: 'Papers, Please 式像素办公室：审查旅客证件，揪出"住在美国东八区"的冒牌美国人。',
+    description: 'Papers, Please 风格的像素风互动叙事小游戏：你扮演东八区检查站的审查员 Claude，6 天班期里审查旅客的护照、IP、时区、语言与付款信息，把冒牌"美国人"挡在门外，同时应对对齐部的新规、地下中转联盟的拉拢、还有天天变卦的新闻。章法看走眼，工资和结局都会变。画面与音效全部由代码生成（无任何资源文件），支持中/英双语、手机横竖屏与触摸操作；本文件较大（约 750KB），所以放在独立文件里，主站运行时按需加载。',
+    howToPlay: '点击开始上班，按住旅客的证件左右拖动逐项核对（IP、时区、语言、付款卡……），确认无误盖「批准」，有破绽盖「拒绝」；M 键静音，右上角可全屏。进度自动存档（存在主站的沙箱存储里），中途退出可从第 2 天起继续。',
+    tags: ['互动叙事', '像素游戏', 'Papers Please'],
+    date: '2026-11-29',
+  }
+
+];
+
+/* ===== 工具函数 ===== */
+function bySlug(slug) {
+  return PROJECTS.find(function (p) { return p.slug === slug; });
+}
+// 系统"减少动态效果"偏好：开启时跳过淡入淡出
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const view = document.getElementById('view');
+
+/* ============================================================
+   路由：hash 路由，不使用 History API 的真实路径
+     #/            主页
+     #/p/<slug>    项目简介页
+     #/play/<slug> 项目运行页
+     其他任意 hash → 404
+   ============================================================ */
+function parseHash() {
+  const h = location.hash;
+  let m = h.match(/^#\/p\/([a-z0-9_-]+)$/i);
+  if (m) return { name: 'intro', slug: m[1] };
+  m = h.match(/^#\/play\/([a-z0-9_-]+)$/i);
+  if (m) return { name: 'play', slug: m[1] };
+  if (!h || h === '#' || h === '#/') return { name: 'home' };
+  return { name: 'notfound' };
+}
+
+let currentRoute = parseHash();
+let homeScroll = 0; // 记住主页的滚动位置，回主页时恢复
+// 【改动3】是否已经看过至少一个项目的简介页（强制"先看简介才能启动"）
+let introSeen = false;
+/* 【改动A】localStorage 垫片的前缀：
+   项目运行在 sandboxed iframe 里（无 allow-same-origin），项目代码直接调用
+   localStorage 会抛错。主站给每个项目的 srcdoc 注入一段"垫片脚本"
+   （renderPlay() 里的 storageShim），劫持它的 localStorage：
+   · 各项目的数据实际保存在【主站】的 localStorage，键名统一加 "lab-<slug>-"
+     前缀（storagePrefix() 生成），不同项目互不干扰；
+   · 启动时：垫片请求主站拉取属于该项目的全部键值快照 → 内存镜像；
+   · 运行中：getItem 读内存镜像（同步，不阻塞），setItem/removeItem/clear
+     记入"脏写入"并经 postMessage 让主站写回真实 localStorage → 跨会话保留；
+   · 离开运行页（iframe 销毁）时，主站把尚未写回的脏写入最后保存一次。 */
+const STORAGE_PREFIX = 'lab-';
+function storagePrefix() {
+  return STORAGE_PREFIX + currentRoute.slug + '-'; // 例：lab-stock-
+}
+
+/* 离开运行页时必须销毁 iframe：置空 srcdoc 并移除，
+   确保项目里的音频、动画、定时器全部停止 */
+function destroyProjectIframe() {
+  const f = view.querySelector('iframe');
+  if (!f) return;
+  // 【改动D】销毁前先把"收尾信号"发给 localStorage 垫片：
+  // 让它把尚未上报的脏写入同步发走（iframe 的 pagehide 事件是兜底，
+  // 两条路都会 flush，flush 是幂等的——pending 发完即清空）
+  try { f.contentWindow.postMessage({ lab: 'storage', action: 'finalFlush' }, '*'); } catch (e) { /* 忽略 */ }
+  try { f.srcdoc = ''; } catch (e) { /* 忽略 */ }
+  f.remove();
+}
+
+/* ===== 各层页面渲染（都输出到 #view） ===== */
+
+/* 第 1 层：主页 */
+function renderHome() {
+  view.innerHTML =
+    // 占位文案：把标题和一句话介绍改成你自己的
+    '<header>' +
+      '<h1 class="head-title">🧪 我的创意实验室</h1>' +
+      '<p class="head-tag">在这里放点小实验、小游戏和灵感碎片。（占位介绍：改我）</p>' +
+    '</header>' +
+    '<section class="grid" aria-label="项目列表">' +
+      PROJECTS.map(cardHTML).join('') +
+    '</section>' +
+    '<footer class="foot">共 ' + PROJECTS.length + ' 个项目 · 在运行页按 <kbd>Esc</kbd> 可逐级返回</footer>';
+}
+
+/* 单张项目卡片（封面用渐变 + emoji，无外链图片） */
+function cardHTML(p) {
+  return '<a class="card" href="#/p/' + p.slug + '" aria-label="查看「' + p.title + '」的简介">' +
+    '<span class="card-cover" style="background:' + p.cover + '">' +
+      '<span class="card-emoji" aria-hidden="true">' + p.emoji + '</span>' +
+    '</span>' +
+    '<span class="card-body">' +
+      '<span class="card-title">' + p.title + '</span>' +
+      '<span class="card-sum">' + p.summary + '</span>' +
+      '<span class="card-tags">' + p.tags.map(function (t) { return '<i>' + t + '</i>'; }).join('') + '</span>' +
+    '</span>' +
+  '</a>';
+}
+
+/* 第 2 层：项目简介页（必须先进这里，不能直接打开运行页绕过） */
+function renderIntro(slug) {
+  const p = bySlug(slug);
+  view.innerHTML =
+    '<article class="panel intro">' +
+      '<a class="btn" href="#/" aria-label="返回主页">← 返回主页</a>' +
+      '<div class="intro-cover" style="background:' + p.cover + '">' +
+        '<span aria-hidden="true">' + p.emoji + '</span>' +
+      '</div>' +
+      '<h1 class="intro-title">' + p.emoji + ' ' + p.title + '</h1>' +
+      '<p class="intro-meta">创建于 ' + p.date + '</p>' +
+      '<h2 class="intro-h2">详细介绍</h2>' +
+      '<p class="intro-p">' + p.description + '</p>' +
+      '<h2 class="intro-h2">玩法 / 说明</h2>' +
+      '<p class="intro-p">' + p.howToPlay + '</p>' +
+      '<p class="intro-tags">' + p.tags.map(function (t) { return '<span class="tag">' + t + '</span>'; }).join('') + '</p>' +
+      // 【改动2】aria-label 补全右书名号
+      '<a class="btn-launch" href="#/play/' + p.slug + '" aria-label="启动项目「' + p.title + '」">▶ 启动项目</a>' +
+    '</article>';
+}
+
+/* 【改动A】生成要注入某个项目 srcdoc 的 localStorage 垫片脚本：
+   取出隐藏的 <script id="shim-localstorage"> 里的垫片代码（它的 type 非可执行，
+   浏览器不会运行它，只当模板用），把 __LAB_SLUG__ 占位符替换成该项目 slug，
+   包进一个真正的 <script> 标签。注入后，项目代码里所有 localStorage 调用
+   都走"主站代管"的垫片对象（键名带 lab-<slug>- 前缀，数据存在主站 localStorage）。
+   注意：返回字符串里的结束标签必须写成 <\/script>，否则截断主脚本。 */
+function storageShimScript(slug) {
+  const el = document.getElementById('shim-localstorage');
+  // 【存档修复】读出该项目已保存的全部键值，作为启动快照内联进垫片
+  const prefix = STORAGE_PREFIX + slug + '-';
+  const snap = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf(prefix) === 0) snap[k.slice(prefix.length)] = localStorage.getItem(k);
+    }
+  } catch (e) { /* 隐私模式等读不到：当作无存档 */ }
+  const snapJson = JSON.stringify(snap).replace(/</g, '\\u003c'); // 防止快照里的 < 提前结束 script 标签
+  // 用函数形式替换，避免快照里的 $ 被当成替换模式
+  const code = el
+    ? el.textContent.replace(/__LAB_SLUG__/g, function () { return slug; })
+                    .replace('__LAB_SNAPSHOT__', function () { return snapJson; })
+    : '';
+  return '<script>' + code + '<\/script>';
+}
+
+/* 第 3 层：项目运行页（sandboxed iframe，srcdoc 注入）
+   项目内容两种来源：
+   · 注册表里没写 src（默认）→ 读 <template id="project-<slug>">（小项目内联）
+   · 注册表里写了 src（外部大文件，如 ip 检查员 750KB）→ 运行时 fetch 该
+     独立 HTML 文件再注入。大文件不塞进主文档，index.html 保持轻。
+     两种来源走同一条注入管线（桥接脚本 + localStorage 垫片 + srcdoc）。 */
+function renderPlay(slug) {
+  const p = bySlug(slug);
+  // 先把导航条铺好（外部文件加载期间也可见，随时能退出）
+  view.innerHTML =
+    '<div class="play">' +
+      '<nav class="play-nav" aria-label="项目导航">' +
+        '<a class="btn" href="#/" aria-label="返回主页">← 返回主页</a>' +
+        '<span class="play-name" aria-hidden="true">' + p.emoji + ' ' + p.title + '</span>' +
+        '<a class="btn" href="#/p/' + p.slug + '" aria-label="查看项目简介">ⓘ 项目简介</a>' +
+      '</nav>' +
+      '<div class="play-stage" role="status" aria-label="项目运行区"></div>' +
+    '</div>';
+  const stage = view.querySelector('.play-stage');
+
+  /* 注入管线：拿到项目 HTML 文本 → 拼桥接脚本 + localStorage 垫片 → srcdoc */
+  function launch(projectHtml) {
+    // 【改动1】桥接脚本：sandboxed iframe 里的键盘事件被 iframe 自身捕获，
+    // 主页面收不到 Esc。按 Esc 时经 parent.postMessage 转发给主页面。
+    // 注入位置：项目 HTML 的 <head> 之后；没有 <head> 就放最前面。
+    // 注意：字符串里的 script 结束标签必须写成 <\/script>，否则截断主脚本。
+    const bridge = '<script>(function(){addEventListener("keydown",function(e){if(e.key==="Escape"){parent.postMessage({lab:"esc"},"*");}});' +
+      // 【黑屏修复2】沙箱 iframe 被进程隔离时，项目脚本执行瞬间视口可能还是 0x0，
+      // 靠 innerWidth 定画布大小的项目（如烟花）会得到 0x0 画布 → 黑屏。
+      // 加载完成后补发几次 resize，让项目按真实尺寸重新布局。
+      'function k(){try{dispatchEvent(new Event("resize"))}catch(e){}}' +
+      'addEventListener("DOMContentLoaded",function(){setTimeout(k,0);setTimeout(k,150);setTimeout(k,600)});addEventListener("load",k);})();<\/script>';
+    // 【改动A】localStorage 垫片：接管项目里的 localStorage（键名带
+    // lab-<slug>- 前缀由主站代存），项目代码不用改，存档跨会话保留。
+    const inject = bridge + storageShimScript(p.slug);
+    let html = projectHtml;
+    const headMatch = html.match(/<head[^>]*>/i);
+    if (headMatch) {
+      const pos = headMatch.index + headMatch[0].length;
+      html = html.slice(0, pos) + inject + html.slice(pos);
+    } else {
+      html = inject + html;
+    }
+    // 【黑屏修复1】先把完整 srcdoc 设好再插入 DOM，只触发一次导航
+    // sandbox="allow-scripts"：允许项目脚本运行，但没有 allow-same-origin，
+    // 项目读不到主站/自己的 cookie，也摸不到 window.top
+    const frame = document.createElement('iframe');
+    frame.className = 'play-frame';
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('title', p.title + '（运行区）');
+    frame.srcdoc = html;
+    stage.replaceChildren(frame);
+  }
+
+  /* 加载失败提示（带重试按钮；按钮只重跑 fetch，不走路由） */
+  function fail(err) {
+    stage.replaceChildren(
+      (() => {
+        const box = document.createElement('div');
+        box.className = 'play-error';
+        box.setAttribute('role', 'alert');
+        box.innerHTML =
+          '<div>😵 ' + p.title + ' 加载失败：' + (err && err.message ? err.message : err) + '</div>' +
+          '<div class="play-error-sub">外部项目文件 <code>' + p.src + '</code> 需要和 index.html 放在仓库根目录一起部署；<br>本地直接双击打开 index.html 时用服务器方式访问才行。</div>' +
+          '<button class="btn" type="button">重新加载</button>';
+        box.querySelector('button').addEventListener('click', function () {
+          loadExternal();
+        });
+        return box;
+      })()
+    );
+  }
+
+  function loadExternal() {
+    stage.replaceChildren();
+    const tip = document.createElement('div');
+    tip.className = 'play-loading';
+    tip.setAttribute('role', 'status');
+    tip.textContent = '正在加载' + p.title + '（' + p.src + '）…';
+    stage.appendChild(tip);
+    fetch(p.src, { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(function (text) {
+        // 独立文件自带 <!doctype>，直接进管线（管线对 doctype 不敏感：
+        // template 来源才需要手动补 doctype，这里不重复加）
+        launch(text);
+      })
+      .catch(fail);
+  }
+
+  if (p.src) {
+    loadExternal();
+  } else {
+    const tpl = document.getElementById('project-' + p.slug);
+    // 【黑屏修复1】<template> 解析后会丢掉 <!doctype>，补回保证标准模式
+    launch('<!doctype html>' + (tpl ? tpl.innerHTML
+      : '<html><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0d1017;color:#e8ecf4;font-family:sans-serif"><p>⚠️ 找不到项目源码：template#project-' + p.slug + '</p></body></html>'));
+  }
+}
+
+/* 友好的 404 */
+function renderNotFound() {
+  view.innerHTML =
+    '<section class="panel notfound">' +
+      '<span class="nf-emoji" aria-hidden="true">🛸</span>' +
+      '<h1>404 · 页面或项目不存在</h1>' +
+      '<p>这个地址好像还没有被创建，或者项目 slug 写错了。</p>' +
+      '<a class="btn" href="#/">← 返回主页</a>' +
+    '</section>';
+}
+
+/* 根据路由分发到对应渲染函数 */
+function render(route) {
+  if (route.name === 'home') return renderHome();
+  if (route.name === 'intro') return bySlug(route.slug) ? renderIntro(route.slug) : renderNotFound();
+  if (route.name === 'play')  return bySlug(route.slug) ? renderPlay(route.slug)  : renderNotFound();
+  return renderNotFound();
+}
+
+/* ===== 路由切换：淡出 → 换内容 → 淡入（≤250ms），并处理滚动位置 ===== */
+function handleRouteChange() {
+  // 1) 若正离开主页，先记住滚动位置
+  if (currentRoute.name === 'home') homeScroll = window.scrollY;
+  // 2) 销毁正在运行的项目 iframe（音频/动画/定时器全部停止）
+  destroyProjectIframe();
+  // 3) 解析新路由并渲染
+  currentRoute = parseHash();
+  // 【改动3】强制"先看简介页才能启动项目"：
+  // · 路由是 intro → 标记已看过简介；
+  // · 路由是 play 但还没看过任何简介（如直接打开/刷新 #/play/xxx）
+  //   → 重定向回该项目的简介页，并中止本次渲染。
+  if (currentRoute.name === 'intro') {
+    introSeen = true;
+  } else if (currentRoute.name === 'play' && !introSeen) {
+    location.replace('#/p/' + currentRoute.slug);
+    return;
+  }
+  const apply = function () {
+    render(currentRoute);
+    // 回主页 → 恢复之前的滚动位置；其他页 → 回到顶部
+    window.scrollTo(0, currentRoute.name === 'home' ? homeScroll : 0);
+  };
+  if (reducedMotion.matches || !view.firstChild) { apply(); return; }
+  view.classList.add('is-hidden');
+  setTimeout(function () {
+    apply();
+    void view.offsetWidth; // 强制重排，确保淡入过渡生效
+    view.classList.remove('is-hidden');
+  }, 150);
+}
+
+// 前进/后退、手机返回手势、直接打开/刷新带 hash 的链接，都靠 hashchange 兜住
+window.addEventListener('hashchange', handleRouteChange);
+
+/* Esc 键：运行页 → 简介页 → 主页，逐级返回 */
+window.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  const r = currentRoute;
+  if (r.name === 'play') location.hash = '#/p/' + r.slug;
+  else if (r.name === 'intro' || r.name === 'notfound') location.hash = '#/';
+  // 已经在主页：Esc 不做事
+});
+
+/* 【改动1】接收 iframe 桥接脚本转发的 Esc：
+   只有来源是"当前运行页那个 iframe"（sandbox 里它无法跨源指向主站，
+   所以这里的 source 检查对合法消息一定成立），消息是 {lab:"esc"}，
+   且当前路由是 play 时，才逐级返回该项目简介页 */
+window.addEventListener('message', function (e) {
+  if (e.data == null || e.data.lab !== 'esc') return;
+  const frame = view.querySelector('.play-frame');
+  if (!frame || e.source !== frame.contentWindow) return;
+  if (currentRoute.name !== 'play') return;
+  location.hash = '#/p/' + currentRoute.slug;
+});
+
+/* 【改动B】主站侧的 localStorage 代管：处理项目垫片发来的 lab:"storage" 消息。
+   · pull  → 把本项目前缀（lab-<slug>-）下所有键值读出来，打包成快照回给垫片；
+   · write → 把垫片上报的 entries（value 为 null 表示删除）写进主站 localStorage；
+   · clear → 遍历主站 localStorage，删掉带本项目前缀的全部键。
+   安全校验（与 esc 消息同一套路）：
+   · 来源必须等于当前运行页 iframe 的 contentWindow；
+   · 当前路由必须是 play，且消息里的 slug 必须等于当前路由的 slug
+     （防止别的项目/旧 iframe 的消息串进本项目的前缀下）。 */
+let playIframeDirty = false; // 运行页 iframe 里是否有尚未写回的 localStorage 脏数据
+window.addEventListener('message', function (e) {
+  if (e.data == null || e.data.lab !== 'storage') return;
+  const frame = view.querySelector('.play-frame');
+  if (!frame || e.source !== frame.contentWindow) return;
+  if (currentRoute.name !== 'play' || e.data.slug !== currentRoute.slug) return;
+  const prefix = storagePrefix();
+  switch (e.data.action) {
+    case 'pull': {
+      // 收集本项目前缀下的全部键 → 快照（只取自己的键，不碰别的项目的）
+      const snapshot = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf(prefix) === 0) snapshot[k.slice(prefix.length)] = localStorage.getItem(k);
+      }
+      frame.contentWindow.postMessage({ lab: 'storage', action: 'init', snapshot: snapshot }, '*');
+      break;
+    }
+    case 'write': {
+      const entries = e.data.entries;
+      for (const k of Object.keys(entries || {})) {
+        if (entries[k] === null) localStorage.removeItem(prefix + k);
+        else localStorage.setItem(prefix + k, String(entries[k]));
+      }
+      playIframeDirty = false; // 全部写回完成
+      break;
+    }
+    case 'clear': {
+      // 快照式删除：先收集再删（删除会使 localStorage 下标变化）
+      const doomed = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf(prefix) === 0) doomed.push(k);
+      }
+      doomed.forEach(function (k) { localStorage.removeItem(k); });
+      playIframeDirty = false;
+      break;
+    }
+  }
+});
+
+/* ===== 首次加载：不触发 hashchange，直接按当前 hash 渲染 ===== */
+handleRouteChange();
+</script>
+</body>
+</html>

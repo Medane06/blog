@@ -1,0 +1,53 @@
+# 项目约定（CLAUDE.md）
+
+## 这是什么
+单文件静态博客：整个网站只有一个 `index.html`（HTML/CSS/JS 全部内联），直接部署到 GitHub Pages（仓库根目录、`main` 分支）。
+- 不用构建工具，不用任何外链资源（无 CDN、无外链字体/图片，图标用内联 SVG 或 emoji）。
+- 代码里有中文注释，保持这个风格。
+
+## 项目机制（新增项目，其他代码一律不动）
+小项目（源码直接内联）：
+1. 在 `PROJECTS` 注册表（`<!-- ===== PROJECT REGISTRY ===== -->` 注释处）追加一项：
+   `{ slug, title, emoji, cover(CSS渐变), summary, description, howToPlay, tags[], date }`
+2. 在 `PROJECT TEMPLATES` 区（`<!-- ===== PROJECT TEMPLATES ===== -->` 注释处）追加一个
+   `<template id="project-<slug>">`，内容是一份完整可独立运行的 HTML 文档（含自己的 `<style>` 和 `<script>`）。
+- 两处的 **slug 必须完全一致**，template id 必须是 `project-` + slug。
+
+大文件项目（源码独立存放，不塞进 index.html）：
+1. 注册表项里加一个 **`src: '文件名.html'`** 字段（与 index.html 同目录部署，相对路径），
+   该项目的 `<template>` **不用写**；
+2. `renderPlay()` 会按 `src` fetch 外部文件，走和 template 完全相同的注入管线
+   （桥接脚本 + localStorage 垫片 + sandboxed iframe srcdoc），带加载提示和失败重试 UI。
+
+- 追加后，首页卡片列表、简介页、路由全部自动生成，不要改任何渲染代码。
+
+## 沙箱限制
+项目运行在 `sandbox="allow-scripts"` 的 iframe 里（**没有** `allow-same-origin`），项目代码中：
+- ✅ **localStorage 可以用**（直接写 `localStorage.getItem/setItem/removeItem/clear` 即可，项目代码不用改）：
+  主站注入 srcdoc 时会自动拼一段 localStorage 垫片脚本（`index.html` 里
+  `#shim-localstorage` 模板块 + `renderPlay()` 的 `storageShimScript()`，改动 A）：
+  垫片接管 iframe 里的 `window.localStorage`，实际数据由**主站**代为保存，
+  键名自动加 `lab-<slug>-` 前缀（`storagePrefix()`，改动 A），各项目互不干扰；
+  启动时拉快照、运行中写入经 postMessage 回主站（改动 B），离开运行页时
+  `destroyProjectIframe()` 发 finalFlush 收尾（改动 D）。
+  注意：垫片只接管 `localStorage` 全局对象；项目里直接碰
+  `document.cookie / window.top` 仍会抛错，不要用。
+- ❌ 不能 alert / confirm（被拦截，改用页面内提示）
+- ❌ 不能用任何外链资源（CDN / 字体 / 图片）
+- ⚠️ 需要自动播放音频时，把 `renderPlay()` 里 iframe 的 `sandbox` 改为 `sandbox="allow-scripts" allow="autoplay"`（一行改动）
+- 运行页已自动注入一段 Esc 桥接脚本（`parent.postMessage({lab:"esc"},"*")`），项目代码无需自己处理返回
+
+## 路由（hash 路由，不用 History API）
+- `#/` 主页
+- `#/p/<slug>` 项目简介页（必须先看简介页，`introSeen` 机制强制；直接打开 `#/play/xxx` 会被重定向到简介页）
+- `#/play/<slug>` 项目运行页（全屏 sandboxed iframe）
+- 其他 hash → 404 页；Esc 逐级回退（运行页 → 简介页 → 主页）
+
+## 以后我发新项目给你时，你要做
+1. 把它整理成"注册表一项 + template 一块"，直接写进 `index.html`（用追加方式，不改动其他代码）。
+   **如果项目文件很大（经验值 >200KB 左右），改用 `src: '文件名.html'` 方式**：
+   注册表项加 `src` 字段、不写 template、源码留在独立 HTML 文件里（和 index.html 同目录），
+   主站 `renderPlay()` 会 fetch 它——避免主文件臃肿。
+2. 检查该项目代码在 sandbox iframe 里会不会踩坑（localStorage、alert、window.top、剪贴板、外链资源等），有问题告诉我并给出修改建议。
+3. 除非我明确要求，**不要重写整个文件**。
+4. 回复中简要说明：加了什么、沙箱检查结果、以及（如有）需要注意的点。
