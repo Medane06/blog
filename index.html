@@ -154,9 +154,13 @@ a:focus-visible, button:focus-visible {
   .head { flex-direction: column; }
   .head-actions { align-self: flex-start; margin-left: 0; }
 }
+.head-title-row {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
+  margin: 0 0 6px;
+}
 .head-title {
   font-size: clamp(28px, 5vw, 40px);
-  margin: 0 0 6px;  letter-spacing: .02em;
+  margin: 0;  letter-spacing: .02em;
   /* 标题带一点渐变，突出"实验室"气质 */
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
   -webkit-background-clip: text;
@@ -164,6 +168,17 @@ a:focus-visible, button:focus-visible {
   color: transparent;
 }
 .head-tag { margin: 0 0 36px; color: var(--text-dim); font-size: 16px; }
+/* 首页标题后的版本徽标：只显示版本号，小字、低调描边 */
+.head-ver {
+  flex: 0 0 auto;
+  font-size: 12px; font-weight: 600; letter-spacing: .04em;
+  color: var(--text-dim);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 9px;
+  line-height: 1.5;
+}
 
 /* 卡片网格：自适应列数（手机 1 列 → 平板 2 列 → 桌面 3 列） */
 .grid {
@@ -2724,6 +2739,13 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v1.0.2',
+    date: '2026-11-29 16:39',
+    notes: [
+      '主页标题后新增版本号徽标：只显示版本号（如 v1.0.1），小字描边样式，数值自动取自 CHANGELOG 最新一条，随更新同步',
+    ],
+  },
+  {
     version: 'v1.0.1',
     date: '2026-11-29 16:26',
     notes: [
@@ -3058,7 +3080,10 @@ function renderHome() {
     '<header class="head">' +
       '<div class="head-main">' +
         // 占位文案：把标题和一句话介绍改成你自己的
-        '<h1 class="head-title">🧪 Medane06的创意实验室</h1>' +
+        '<div class="head-title-row">' +
+          '<h1 class="head-title">🧪 Medane06的创意实验室</h1>' +
+          '<span class="head-ver" title="当前站点版本">' + CHANGELOG[0].version + '</span>' +
+        '</div>' +
         '<p class="head-tag">在这里放点小实验、小游戏和灵感碎片。（占位介绍：改我）</p>' +
       '</div>' +
       // 右上角操作区：主题切换 + 更新日志（紧凑排列，窄屏整组换行）
