@@ -143,6 +143,42 @@ a:focus-visible, button:focus-visible {
   padding: 1px 7px;
   font-size: 12px;
 }
+.foot a { color: var(--accent-2); text-decoration: none; }
+.foot a:hover { text-decoration: underline; }
+.foot-sep { margin: 0 10px; color: var(--border); }
+
+/* ---------- 更新日志页（#/changelog） ---------- */
+.log-panel { max-width: 720px; }
+.log-title { font-size: 30px; margin: 16px 0 4px; }
+.log-sub { color: var(--text-dim); margin: 0 0 26px; }
+/* 时间线样式：左侧竖线 + 圆点，每个版本一节 */
+.log-entry {
+  position: relative;
+  padding: 0 0 22px 26px;
+  border-left: 2px solid var(--border);
+  margin-left: 8px;
+}
+.log-entry::before {
+  content: '';
+  position: absolute;
+  left: -8px; top: 4px;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+.log-entry:last-child { border-left-color: transparent; }
+.log-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; }
+.log-version {
+  font-weight: 700; font-size: 17px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.log-date { color: var(--text-dim); font-size: 13px; }
+.log-entry ul { margin: 8px 0 0; padding-left: 20px; color: var(--text-dim); }
+.log-entry li { margin: 4px 0; }
 
 /* ---------- 通用按钮 ---------- */
 .btn {
@@ -2204,6 +2240,42 @@ $("stockSearch").addEventListener("input", function(){
    追加完一项后，再到上方 PROJECT TEMPLATES 区追加一个同名 template
    （大文件项目除外：它们只填 src 字段，不塞进主文件）。
    ============================================================ */
+/* ============================================================
+   ===== CHANGELOG：更新日志 =====
+   站点页脚「📜 更新日志」(#/changelog) 展示这个数组，按版本号
+   从新到旧排列。每发一个新版本（或一批实质性改动）就往顶部
+   追加一条：{ version, date, notes: [...] }。
+   版本号与 git tag / GitHub Release 保持一致。
+   ============================================================ */
+const CHANGELOG = [
+  {
+    version: 'v0.1.2-beta',
+    date: '2026-11-29',
+    notes: [
+      '新增「📜 更新日志」页（#/changelog）：主页页脚入口，时间线样式展示从首个版本至今的全部改动',
+      '版本号与 git tag / GitHub Release 保持同步；以后每次更新都会记录在这里',
+    ],
+  },
+  {
+    version: 'v0.1.1-beta',
+    date: '2026-11-29',
+    notes: [
+      '站点大标题更名为「Medane06的创意实验室」（主页标题与浏览器标签页标题）',
+    ],
+  },
+  {
+    version: 'v0.1-beta',
+    date: '2026-11-29',
+    notes: [
+      '首个可发布版本：主页 / 项目简介页 / 沙箱运行页三层结构，hash 路由，Esc 逐级返回',
+      '内置项目：🎆 点击烟花、📈 股票模拟器（template 内联）、🛂 IP 检查员（外部大文件 src，避免主文件臃肿）',
+      'sandboxed iframe（srcdoc）隔离运行；主站代管 localStorage（lab-<slug>- 前缀），项目存档跨会话保留',
+      '深色 / 浅色主题自动切换，响应式布局，尊重 prefers-reduced-motion',
+      '部署为 GitHub Pages 项目站点：https://medane06.github.io/blog/',
+    ],
+  },
+];
+
 const PROJECTS = [
   {
     slug: 'fireworks',
@@ -2257,6 +2329,7 @@ const view = document.getElementById('view');
      #/            主页
      #/p/<slug>    项目简介页
      #/play/<slug> 项目运行页
+     #/changelog   更新日志页
      其他任意 hash → 404
    ============================================================ */
 function parseHash() {
@@ -2266,6 +2339,7 @@ function parseHash() {
   m = h.match(/^#\/play\/([a-z0-9_-]+)$/i);
   if (m) return { name: 'play', slug: m[1] };
   if (!h || h === '#' || h === '#/') return { name: 'home' };
+  if (/^#\/changelog$/i.test(h)) return { name: 'changelog' };
   return { name: 'notfound' };
 }
 
@@ -2314,7 +2388,7 @@ function renderHome() {
     '<section class="grid" aria-label="项目列表">' +
       PROJECTS.map(cardHTML).join('') +
     '</section>' +
-    '<footer class="foot">共 ' + PROJECTS.length + ' 个项目 · 在运行页按 <kbd>Esc</kbd> 可逐级返回</footer>';
+    '<footer class="foot">共 ' + PROJECTS.length + ' 个项目 · 在运行页按 <kbd>Esc</kbd> 可逐级返回<span class="foot-sep">·</span><a href="#/changelog" aria-label="查看更新日志">📜 更新日志</a></footer>';
 }
 
 /* 单张项目卡片（封面用渐变 + emoji，无外链图片） */
@@ -2481,6 +2555,25 @@ function renderPlay(slug) {
   }
 }
 
+/* 更新日志页（#/changelog）：把 CHANGELOG 数组渲染成时间线，新 → 旧 */
+function renderChangelog() {
+  view.innerHTML =
+    '<article class="panel log-panel">' +
+      '<a class="btn" href="#/" aria-label="返回主页">← 返回主页</a>' +
+      '<h1 class="log-title">📜 更新日志</h1>' +
+      '<p class="log-sub">从第一个版本至今的所有改动，新版本在最上面。</p>' +
+      '<div class="log-timeline">' +
+        CHANGELOG.map(function (e) {
+          return '<section class="log-entry">' +
+            '<div class="log-head"><span class="log-version">' + e.version + '</span>' +
+            '<span class="log-date">' + e.date + '</span></div>' +
+            '<ul>' + e.notes.map(function (n) { return '<li>' + n + '</li>'; }).join('') + '</ul>' +
+          '</section>';
+        }).join('') +
+      '</div>' +
+    '</article>';
+}
+
 /* 友好的 404 */
 function renderNotFound() {
   view.innerHTML =
@@ -2497,6 +2590,7 @@ function render(route) {
   if (route.name === 'home') return renderHome();
   if (route.name === 'intro') return bySlug(route.slug) ? renderIntro(route.slug) : renderNotFound();
   if (route.name === 'play')  return bySlug(route.slug) ? renderPlay(route.slug)  : renderNotFound();
+  if (route.name === 'changelog') return renderChangelog();
   return renderNotFound();
 }
 
@@ -2540,7 +2634,7 @@ window.addEventListener('keydown', function (e) {
   if (e.key !== 'Escape') return;
   const r = currentRoute;
   if (r.name === 'play') location.hash = '#/p/' + r.slug;
-  else if (r.name === 'intro' || r.name === 'notfound') location.hash = '#/';
+  else if (r.name === 'intro' || r.name === 'changelog' || r.name === 'notfound') location.hash = '#/';
   // 已经在主页：Esc 不做事
 });
 
