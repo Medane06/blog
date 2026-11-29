@@ -40,6 +40,39 @@
     --shadow: 0 10px 30px rgba(30, 40, 80, .12);
   }
 }
+/* 手动切换的深浅主题：<html data-theme="..."> 由右上角按钮控制，
+   属性选择器优先级高于上面的系统偏好，所以能覆盖自动切换 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1017;
+  --panel: #161b26;
+  --panel-2: #1d2434;
+  --text: #e8ecf4;
+  --text-dim: #98a1b3;
+  --border: #262f42;
+  --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f5f9;
+  --panel: #ffffff;
+  --panel-2: #edf0f7;
+  --text: #1d2230;
+  --text-dim: #5b6274;
+  --border: #d9dde8;
+  --shadow: 0 10px 30px rgba(30, 40, 80, .12);
+}
+/* 主题切换瞬间：临时给 <html> 加 .theme-anim，全站颜色平滑过渡，
+   避免深浅对切时"啪"一下闪眼；平时不加，hover 过渡不受影响 */
+html.theme-anim,
+html.theme-anim * {
+  transition:
+    background-color .45s ease,
+    color .45s ease,
+    border-color .45s ease,
+    box-shadow .45s ease,
+    fill .45s ease !important;
+}
 
 * { box-sizing: border-box; }
 
@@ -81,13 +114,26 @@ a:focus-visible, button:focus-visible {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap; /* 空间不够时让操作区整体换行，不和标题挤在同一行 */
 }
 .head-main { flex: 1; min-width: 0; }
+/* 右上角操作区：主题切换 + 更新日志，横向紧凑排列 */
+.head-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; margin-left: auto; }
 .head-log { flex: 0 0 auto; }
-/* 窄屏：按钮换行到标题下方，不再挤在右上角 */
+/* 主题切换按钮：纯图标，紧凑方正，不占横向空间 */
+.theme-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 44px; min-height: 42px; padding: 8px 10px;
+  font-family: inherit; font-size: 18px; line-height: 1; cursor: pointer;
+}
+.theme-ico { display: inline-block; }
+/* 点击时图标自旋转一圈（"减少动态效果"偏好下由全局规则关掉） */
+.theme-ico.spin { animation: theme-spin .45s ease; }
+@keyframes theme-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+/* 窄屏：操作区换行到标题下方，左对齐 */
 @media (max-width: 560px) {
   .head { flex-direction: column; }
-  .head-log { align-self: flex-start; }
+  .head-actions { align-self: flex-start; margin-left: 0; }
 }
 .head-title {
   font-size: clamp(28px, 5vw, 40px);
@@ -382,8 +428,20 @@ a:focus-visible, button:focus-visible {
 /* ---------- 尊重"减少动态效果"偏好：关掉所有过渡和动画 ---------- */
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
+  /* 主题切换的过渡与图标旋转同样关掉（选择器更具体，需显式覆盖） */
+  html.theme-anim, html.theme-anim * { transition: none !important; }
+  .theme-ico.spin { animation: none !important; }
 }
 </style>
+<script>
+/* 主题初始化：赶在首帧渲染前套用上次手动选择的主题，避免刷新时闪一下 */
+(function () {
+  try {
+    var t = localStorage.getItem('site-theme');
+    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  } catch (e) { /* 隐私模式读不到：跟随系统 */ }
+})();
+</script>
 </head>
 <body>
 
@@ -2609,6 +2667,15 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v0.2.2-beta',
+    date: '2026-11-29 15:25',
+    notes: [
+      '新增「暗色模式平滑切换」：主页右上角主题按钮，点击在深 / 浅主题间切换，图标自旋转一圈、全站颜色 0.45s 平滑过渡，不再突兀闪烁',
+      '主题选择记入 localStorage（site-theme），刷新 / 再次打开保持；没选过时仍跟随系统偏好；首帧前应用选择，避免闪白',
+      '页头布局优化：主题按钮与「更新日志」收进右上角操作区，窄屏整组换行到标题下方，避免拥挤',
+    ],
+  },
+  {
     version: 'v0.2.1-beta',
     date: '2026-11-29 15:04',
     notes: [
@@ -2841,14 +2908,56 @@ function renderHome() {
         '<h1 class="head-title">🧪 Medane06的创意实验室</h1>' +
         '<p class="head-tag">在这里放点小实验、小游戏和灵感碎片。（占位介绍：改我）</p>' +
       '</div>' +
-      // 右上角：更新日志按钮（#/changelog）
-      '<a class="btn head-log" href="#/changelog" aria-label="查看更新日志">📜 更新日志</a>' +
+      // 右上角操作区：主题切换 + 更新日志（紧凑排列，窄屏整组换行）
+      '<div class="head-actions">' +
+        '<button class="btn theme-btn" id="themeToggle" type="button" aria-label="切换深浅主题">' +
+          '<span class="theme-ico" id="themeIco" aria-hidden="true">🌙</span>' +
+        '</button>' +
+        '<a class="btn head-log" href="#/changelog" aria-label="查看更新日志">📜 更新日志</a>' +
+      '</div>' +
     '</header>' +
     dailySayingBannerHTML() +
     '<section class="grid" aria-label="项目列表">' +
       PROJECTS.map(cardHTML).join('') +
     '</section>' +
     '<footer class="foot">共 ' + PROJECTS.length + ' 个项目 · 在运行页按 <kbd>Esc</kbd> 可逐级返回</footer>';
+  // 主题切换按钮：view.innerHTML 每次重建 DOM，所以每次渲染主页都重新绑定
+  var tb = document.getElementById('themeToggle');
+  if (tb) tb.addEventListener('click', toggleTheme);
+  syncThemeBtn();
+}
+
+/* ===== 主题切换（深浅手动切换：平滑过渡 + 图标自旋转） ===== */
+function currentTheme() {
+  var t = document.documentElement.dataset.theme;
+  if (t === 'dark' || t === 'light') return t;
+  // 没手动选过：跟随系统偏好
+  return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+/* 同步按钮图标 / 提示语（🌙 = 当前深色，☀️ = 当前浅色） */
+function syncThemeBtn() {
+  var ico = document.getElementById('themeIco');
+  var btn = document.getElementById('themeToggle');
+  if (!ico || !btn) return;
+  var t = currentTheme();
+  ico.textContent = t === 'dark' ? '🌙' : '☀️';
+  btn.title = t === 'dark' ? '切换到浅色主题' : '切换到深色主题';
+}
+function toggleTheme() {
+  var next = currentTheme() === 'dark' ? 'light' : 'dark';
+  var root = document.documentElement;
+  // 只在切换的这 500ms 里启用全站颜色过渡（.theme-anim），平时 hover 不受影响
+  root.classList.add('theme-anim');
+  setTimeout(function () { root.classList.remove('theme-anim'); }, 500);
+  root.dataset.theme = next;
+  try { localStorage.setItem('site-theme', next); } catch (e) { /* 忽略 */ }
+  var ico = document.getElementById('themeIco');
+  if (ico) {
+    ico.classList.remove('spin');
+    void ico.offsetWidth; // 强制重排，让旋转动画可以重复播放
+    ico.classList.add('spin');
+  }
+  syncThemeBtn();
 }
 
 /* 单张项目卡片（封面用渐变 + emoji，无外链图片） */
