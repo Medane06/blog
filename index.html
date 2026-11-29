@@ -2609,6 +2609,14 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v0.2.1-beta',
+    date: '2026-11-29 15:04',
+    notes: [
+      '新增「📨 海外短信在线接收」：纯外链项目（不在本站运行），简介页「🔗 打开网站」在新标签页打开 smstome.com/zh',
+      '注册表支持新的 link 字段：写了 link 的项目不需要 template / src，误入 #/play/ 会自动退回简介页',
+    ],
+  },
+  {
     version: 'v0.2-beta',
     date: '2026-11-29 14:38',
     notes: [
@@ -2713,6 +2721,19 @@ const PROJECTS = [
     description: '一个安静的每日名句小站：内置 200+ 条古训、谚语、现当代与中外名句，每天打开时会按当天日期确定性地抽出一句（同一天内刷新不变），配上出处与类别标签。想换换口味可以点「换一句」随机抽，也可以按语言类别筛选；遇到喜欢的句子点「☆ 收藏」，收藏保存在沙箱存储里，下次进来还在。',
     howToPlay: '打开就是「今日一语」，同一天里反复刷新都是同一句；点「🎲 换一句」随机抽一句，点类别标签只看古训 / 谚语 / 现当代 / 外文；「☆ 收藏」把句子存进「我的收藏」，点「↩ 回到今日」回到今天的那句。',
     tags: ['每日一签', '名句', '收藏'],
+    date: '2026-11-29',
+  },
+  {
+    slug: 'sms-receive',
+    title: '海外短信在线接收',
+    emoji: '📨',
+    cover: 'linear-gradient(135deg, #04252b 0%, #0f766e 55%, #22d3ee 100%)',
+    // link：纯外链项目——不在本站运行，简介页的按钮直接在新标签页打开该网址
+    link: 'https://smstome.com/zh',
+    summary: '不注册就能看海外临时手机号收到的短信验证码，一个外链工具，不在本站运行。',
+    description: '一个外部网站链接：提供多个国家 / 地区的临时手机号，实时展示这些号码收到的短信（常用来注册海外服务时接收验证码）。本项目不在本站运行，点「🔗 打开网站」会在新标签页打开 smstome.com 的中文页面。',
+    howToPlay: '点「🔗 打开网站」在新标签页打开 smstome.com/zh，按国家挑一个号码，把号码填到需要验证的服务里，再回到该页面刷新即可看到验证码短信。注意：临时号码是公开共享的，切勿用于银行、支付等敏感账户。',
+    tags: ['外链', '实用工具', '短信验证码'],
     date: '2026-11-29',
   }
 
@@ -2861,7 +2882,10 @@ function renderIntro(slug) {
       '<p class="intro-p">' + p.howToPlay + '</p>' +
       '<p class="intro-tags">' + p.tags.map(function (t) { return '<span class="tag">' + t + '</span>'; }).join('') + '</p>' +
       // 【改动2】aria-label 补全右书名号
-      '<a class="btn-launch" href="#/play/' + p.slug + '" aria-label="启动项目「' + p.title + '」">▶ 启动项目</a>' +
+      // 【外链项目】注册表写了 link 的项目不在本站运行：按钮直接在新标签页打开网址
+      (p.link
+        ? '<a class="btn-launch" href="' + p.link + '" target="_blank" rel="noopener noreferrer" aria-label="打开「' + p.title + '」网站（新标签页）">🔗 打开网站</a>'
+        : '<a class="btn-launch" href="#/play/' + p.slug + '" aria-label="启动项目「' + p.title + '」">▶ 启动项目</a>') +
     '</article>';
 }
 
@@ -2899,6 +2923,8 @@ function storageShimScript(slug) {
      两种来源走同一条注入管线（桥接脚本 + localStorage 垫片 + srcdoc）。 */
 function renderPlay(slug) {
   const p = bySlug(slug);
+  // 【外链项目】没有可运行源码，误入运行页就退回简介页
+  if (p.link) { location.replace('#/p/' + p.slug); return; }
   // 先把导航条铺好（外部文件加载期间也可见，随时能退出）
   view.innerHTML =
     '<div class="play">' +

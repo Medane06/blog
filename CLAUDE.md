@@ -21,6 +21,10 @@
 
 - 追加后，首页卡片列表、简介页、路由全部自动生成，不要改任何渲染代码。
 
+纯外链项目（不在本站运行，只挂链接 + 简介）：
+注册表项里写一个 **`link: 'https://...'`** 字段即可（不需要 template、不需要 src）：
+简介页的启动按钮变成「🔗 打开网站」（新标签页打开），误入 `#/play/<slug>` 会自动退回简介页。
+
 ## 沙箱限制
 项目运行在 `sandbox="allow-scripts"` 的 iframe 里（**没有** `allow-same-origin`），项目代码中：
 - ✅ **localStorage 可以用**（直接写 `localStorage.getItem/setItem/removeItem/clear` 即可，项目代码不用改）：
