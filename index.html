@@ -425,6 +425,33 @@ a:focus-visible, button:focus-visible {
 .notfound h1 { font-size: 28px; margin: 8px 0; }
 .notfound p { color: var(--text-dim); margin: 0 0 24px; }
 
+/* ---------- 项目分类筛选栏 + FLIP 网格重排动画配套 ---------- */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.filter-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 14px; border-radius: 999px;
+  background: var(--panel-2); border: 1px solid var(--border);
+  color: var(--text-dim); font-family: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+}
+.filter-btn:hover { color: var(--text); transform: translateY(-1px); }
+.filter-btn.is-active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff; border-color: transparent;
+}
+.filter-n { font-size: 12px; opacity: .78; }
+/* 离场卡片的"幽灵"：固定定位在原位，原地淡出，不会影响其余卡片的布局计算 */
+.card-ghost {
+  position: fixed; margin: 0; pointer-events: none; z-index: 5;
+  transition: opacity .32s ease, transform .32s ease;
+}
+.grid-empty {
+  grid-column: 1 / -1;
+  text-align: center; color: var(--text-dim); font-size: 15px;
+  padding: 40px 0 24px;
+}
+
 /* ---------- 尊重"减少动态效果"偏好：关掉所有过渡和动画 ---------- */
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
@@ -2651,6 +2678,7 @@ $("stockSearch").addEventListener("input", function(){
      description 详细介绍（简介页显示）
      howToPlay 玩法 / 说明（简介页显示）
      tags      标签数组
+     category  项目分类（主页筛选用，如 游戏 / 工具 / 视觉；不写 = "其他"）
      date      创建日期
      src       （可选）外部大文件项目的 HTML 文件名（相对路径，与 index.html
                同目录部署）。写了 src 就不用写同名 template；不写则默认
@@ -2666,6 +2694,16 @@ $("stockSearch").addEventListener("input", function(){
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v1.0',
+    date: '2026-11-29 16:17',
+    notes: [
+      '项目布局重构：主页新增分类筛选栏（全部 / 游戏 / 视觉 / 工具，chip 上带项目数），项目按分类归档，筛选状态切换时自动高亮',
+      '新增「网格重排动画」：切换分类时用 FLIP 算法先记录旧坐标、重建网格、再从旧位置平滑飞入新位置（0.42s 缓动）；离场卡片原地淡出，新卡片淡入上浮，不再突兀闪现',
+      '注册表新增 category 字段（不写则归入「其他」），新分类会自动生成筛选 chip；遵守 prefers-reduced-motion（关闭动画时直接重排）',
+      '主页页脚计数随筛选更新（显示 X / 共 N 个项目）',
+    ],
+  },
   {
     version: 'v0.3-beta',
     date: '2026-11-29 16:03',
@@ -2768,6 +2806,8 @@ const PROJECTS = [
   {
     slug: 'fireworks',
     title: '点击烟花',
+    // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
+    category: '游戏',
     emoji: '🎆',
     cover: 'linear-gradient(135deg, #312e81 0%, #7c3aed 55%, #db2777 100%)',
     summary: '点一下屏幕，看一朵烟花在夜色里绽放。',
@@ -2779,6 +2819,8 @@ const PROJECTS = [
   {
     slug: 'stock',
     title: '股票模拟器',
+    // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
+    category: '游戏',
     emoji: '📈',
     cover: 'linear-gradient(135deg, #0b132b 0%, #1d2a52 55%, #00e5a1 100%)',
     summary: '10 万美元起步，在 26 只模拟股票里低买高卖，随机事件与新闻随时来袭。',
@@ -2790,6 +2832,8 @@ const PROJECTS = [
   {
     slug: 'ip',
     title: 'IP 检查员',
+    // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
+    category: '游戏',
     emoji: '🛂',
     cover: 'linear-gradient(135deg, #1c1917 0%, #44403c 45%, #f59e0b 100%)',
     // src：外部大文件项目——源码不内联进 index.html，运行时 fetch 此文件
@@ -2804,6 +2848,8 @@ const PROJECTS = [
   {
     slug: 'daily-saying',
     title: '每日一语',
+    // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
+    category: '视觉',
     emoji: '📖',
     cover: 'linear-gradient(135deg, #1a1206 0%, #7c4a03 55%, #f5b942 100%)',
     summary: '每天从古训、谚语与中外名句里，按日期确定性地选出一句给你。',
@@ -2815,6 +2861,8 @@ const PROJECTS = [
   {
     slug: 'sms-receive',
     title: '海外短信在线接收',
+    // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
+    category: '工具',
     emoji: '📨',
     cover: 'linear-gradient(135deg, #04252b 0%, #0f766e 55%, #22d3ee 100%)',
     // link：纯外链项目——不在本站运行，简介页的按钮直接在新标签页打开该网址
@@ -2828,6 +2876,8 @@ const PROJECTS = [
   {
     slug: 'tts',
     title: '在线文字转语音',
+    // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
+    category: '工具',
     emoji: '🗣️',
     cover: 'linear-gradient(135deg, #1e1b4b 0%, #4f46e5 55%, #a78bfa 100%)',
     // link：纯外链项目——不在本站运行，简介页的按钮直接在新标签页打开该网址
@@ -2841,6 +2891,8 @@ const PROJECTS = [
   {
     slug: 'cpolar',
     title: 'Cpolar内网映射',
+    // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
+    category: '工具',
     emoji: '🌐',
     cover: 'linear-gradient(135deg, #022c22 0%, #047857 55%, #34d399 100%)',
     // link：纯外链项目——不在本站运行，简介页的按钮直接在新标签页打开该网址
@@ -2854,6 +2906,8 @@ const PROJECTS = [
   {
     slug: 'lunar',
     title: '月相观察',
+    // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
+    category: '视觉',
     emoji: '🌙',
     cover: 'linear-gradient(135deg, #020617 0%, #1e3a8a 55%, #e0e7ff 100%)',
     // src：外部大文件项目（约 1.6MB 单文件：Three.js + 月球 / 地球贴图全部内联，
@@ -2979,14 +3033,160 @@ function renderHome() {
       '</div>' +
     '</header>' +
     dailySayingBannerHTML() +
-    '<section class="grid" aria-label="项目列表">' +
-      PROJECTS.map(cardHTML).join('') +
+    filtersHTML() +
+    '<section class="grid" id="grid" aria-label="项目列表">' +
+      gridHTML() +
     '</section>' +
-    '<footer class="foot">共 ' + PROJECTS.length + ' 个项目 · 在运行页按 <kbd>Esc</kbd> 可逐级返回</footer>';
+    '<footer class="foot" id="footCount">' + footHTML() + '</footer>';
   // 主题切换按钮：view.innerHTML 每次重建 DOM，所以每次渲染主页都重新绑定
   var tb = document.getElementById('themeToggle');
   if (tb) tb.addEventListener('click', toggleTheme);
   syncThemeBtn();
+  // 分类筛选按钮
+  Array.prototype.forEach.call(view.querySelectorAll('.filter-btn'), function (b) {
+    b.addEventListener('click', function () { applyFilter(b.dataset.cat); });
+  });
+}
+
+/* ===== 项目分类筛选 + FLIP 网格重排动画 =====
+   FLIP：First（记下每张卡片旧坐标）→ Last（重建网格拿新坐标）
+   → Invert（先瞬时挪回旧位置）→ Play（过渡回新位置）。
+   离场卡片做一个固定定位的"幽灵"原地淡出，不参与网格布局。 */
+var currentFilter = 'all';
+
+function projectCategory(p) { return p.category || '其他'; }
+
+/* 分类列表：按注册表出现顺序去重（新增项目写了新分类会自动出现在筛选栏） */
+function projectCategories() {
+  var seen = [], out = [];
+  PROJECTS.forEach(function (p) {
+    var c = projectCategory(p);
+    if (seen.indexOf(c) < 0) { seen.push(c); out.push(c); }
+  });
+  return out;
+}
+function matchesFilter(p) {
+  return currentFilter === 'all' || projectCategory(p) === currentFilter;
+}
+function filteredProjects() {
+  return PROJECTS.filter(matchesFilter);
+}
+function filtersHTML() {
+  var cats = ['all'].concat(projectCategories());
+  return '<div class="filters" role="group" aria-label="项目分类筛选">' + cats.map(function (c) {
+    var label = c === 'all' ? '全部' : c;
+    var count = c === 'all' ? PROJECTS.length : PROJECTS.filter(function (p) { return projectCategory(p) === c; }).length;
+    var active = currentFilter === c;
+    return '<button class="filter-btn' + (active ? ' is-active' : '') + '" type="button"' +
+      ' data-cat="' + c + '" aria-pressed="' + active + '">' + label +
+      '<span class="filter-n">' + count + '</span></button>';
+  }).join('') + '</div>';
+}
+function gridHTML() {
+  var list = filteredProjects();
+  if (!list.length) return '<p class="grid-empty">这个分类下还没有项目。</p>';
+  return list.map(cardHTML).join('');
+}
+function footHTML() {
+  var shown = filteredProjects().length;
+  var text = currentFilter === 'all'
+    ? '共 ' + PROJECTS.length + ' 个项目'
+    : '显示 ' + shown + ' / 共 ' + PROJECTS.length + ' 个项目';
+  return text + ' · 在运行页按 <kbd>Esc</kbd> 可逐级返回';
+}
+
+/* 切换分类：重排网格并让卡片平滑飞到新位置 */
+function applyFilter(cat) {
+  if (cat === currentFilter) return;
+  var grid = view.querySelector('#grid');
+  if (!grid) return;
+  var animate = !reducedMotion.matches;
+
+  // First：记录所有旧卡片的旧坐标
+  var oldCards = Array.prototype.slice.call(grid.querySelectorAll('.card'));
+  var oldRects = {};
+  oldCards.forEach(function (c) {
+    oldRects[c.dataset.slug] = c.getBoundingClientRect();
+  });
+
+  // 离场卡片：克隆成固定定位的幽灵，原地淡出（不参与新网格布局）
+  if (animate) {
+    oldCards.forEach(function (c) {
+      var p = bySlug(c.dataset.slug);
+      var willStay = cat === 'all' || projectCategory(p) === cat;
+      if (willStay) return;
+      var r = oldRects[c.dataset.slug];
+      var g = c.cloneNode(true);
+      g.classList.add('card-ghost');
+      g.removeAttribute('data-slug');
+      g.style.left = r.left + 'px';
+      g.style.top = r.top + 'px';
+      g.style.width = r.width + 'px';
+      g.style.height = r.height + 'px';
+      document.body.appendChild(g);
+      requestAnimationFrame(function () {
+        g.style.opacity = '0';
+        g.style.transform = 'translateY(6px) scale(.92)';
+      });
+      setTimeout(function () { g.remove(); }, 360);
+    });
+  }
+
+  // 更新状态与按钮高亮
+  currentFilter = cat;
+  Array.prototype.forEach.call(view.querySelectorAll('.filter-btn'), function (b) {
+    var on = b.dataset.cat === cat;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+
+  // Last：重建网格（只渲染匹配的卡片）
+  grid.innerHTML = gridHTML();
+  var foot = view.querySelector('#footCount');
+  if (foot) foot.innerHTML = footHTML();
+
+  if (!animate) return;
+
+  // Invert + Play
+  var newCards = Array.prototype.slice.call(grid.querySelectorAll('.card'));
+  newCards.forEach(function (c) {
+    var slug = c.dataset.slug;
+    var last = c.getBoundingClientRect();
+    var first = oldRects[slug];
+    if (first) {
+      // 留下的卡片：从旧位置飞回新位置
+      var dx = first.left - last.left;
+      var dy = first.top - last.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      c.style.transition = 'none';
+      c.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      void c.offsetWidth; // 强制重排，让 Invert 生效
+      c.style.transition = 'transform .42s cubic-bezier(.22,.61,.36,1)';
+      c.style.transform = '';
+      c.addEventListener('transitionend', function once(e) {
+        if (e.propertyName !== 'transform') return;
+        c.style.transition = '';
+        c.style.transform = '';
+        c.removeEventListener('transitionend', once);
+      });
+    } else {
+      // 新进场的卡片：淡入 + 轻微上浮
+      c.style.opacity = '0';
+      c.style.transform = 'translateY(12px) scale(.97)';
+      requestAnimationFrame(function () {
+        c.style.transition = 'opacity .32s ease, transform .32s ease';
+        c.style.opacity = '';
+        c.style.transform = '';
+        c.addEventListener('transitionend', function once2(e) {
+          if (e.propertyName !== 'opacity') return;
+          c.style.transition = '';
+          c.style.opacity = '';
+          c.style.transform = '';
+          c.removeEventListener('transitionend', once2);
+        });
+      });
+    }
+  });
 }
 
 /* ===== 主题切换（深浅手动切换：平滑过渡 + 图标自旋转） ===== */
@@ -3024,7 +3224,7 @@ function toggleTheme() {
 
 /* 单张项目卡片（封面用渐变 + emoji，无外链图片） */
 function cardHTML(p) {
-  return '<a class="card" href="#/p/' + p.slug + '" aria-label="查看「' + p.title + '」的简介">' +
+  return '<a class="card" href="#/p/' + p.slug + '" data-slug="' + p.slug + '" aria-label="查看「' + p.title + '」的简介">' +
     '<span class="card-cover" style="background:' + p.cover + '">' +
       '<span class="card-emoji" aria-hidden="true">' + p.emoji + '</span>' +
     '</span>' +

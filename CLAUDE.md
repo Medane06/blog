@@ -8,7 +8,8 @@
 ## 项目机制（新增项目，其他代码一律不动）
 小项目（源码直接内联）：
 1. 在 `PROJECTS` 注册表（`<!-- ===== PROJECT REGISTRY ===== -->` 注释处）追加一项：
-   `{ slug, title, emoji, cover(CSS渐变), summary, description, howToPlay, tags[], date }`
+   `{ slug, title, emoji, cover(CSS渐变), summary, description, howToPlay, tags[], category, date }`
+   （`category` 是主页分类筛选用，如 游戏 / 工具 / 视觉；新分类会自动出现在筛选栏）
 2. 在 `PROJECT TEMPLATES` 区（`<!-- ===== PROJECT TEMPLATES ===== -->` 注释处）追加一个
    `<template id="project-<slug>">`，内容是一份完整可独立运行的 HTML 文档（含自己的 `<style>` 和 `<script>`）。
 - 两处的 **slug 必须完全一致**，template id 必须是 `project-` + slug。
