@@ -552,7 +552,7 @@ body {
 .card-cover::before { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.10) 1px, transparent 1px); background-size: 21px 21px; mix-blend-mode: soft-light; opacity: .48; }
 .card-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 46%, rgba(7, 12, 17, .42)); }
 .card-emoji { position: relative; z-index: 1; font-size: 56px; transition: transform .24s cubic-bezier(.22,.61,.36,1); }
-.card:hover .card-emoji { transform: translateY(-4px) scale(1.06); }
+.card:hover .card-emoji { transform: translateY(-4px) scale(1.06) rotate(-6deg); }
 .card-no, .card-state, .card-arrow { position: absolute; z-index: 2; font-size: 11px; font-weight: 750; letter-spacing: .11em; }
 .card-no { top: 12px; left: 13px; color: rgba(255, 255, 255, .88); }
 .card-state { top: 12px; right: 13px; display: flex; align-items: center; gap: 5px; color: rgba(255, 255, 255, .82); letter-spacing: .05em; }
@@ -2840,6 +2840,13 @@ $("stockSearch").addEventListener("input", function(){
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v1.0.5',
+    date: '2026-12-05 19:34',
+    notes: [
+      '修复：深夜工作台重构时漏掉的卡片封面 emoji 悬停旋转（rotate(-6deg)），已加回并保留新的上浮 / 放大节奏',
+    ],
+  },
   {
     version: 'v1.0.4',
     date: '2026-12-05 14:20',
