@@ -321,6 +321,16 @@ a:focus-visible, button:focus-visible {
 .log-date { color: var(--text-dim); font-size: 13px; }
 .log-entry ul { margin: 8px 0 0; padding-left: 20px; color: var(--text-dim); }
 .log-entry li { margin: 4px 0; }
+/* 版本徽标入场小翻转：新→旧依次 stagger，像翻开一条条记录；
+   只有 .log-enter（渲染时加的类）触发，重进日志页可以重播 */
+.log-enter .log-version { animation: log-flip .3s ease-out both; }
+.log-enter .log-entry:nth-child(2) .log-version { animation-delay: .07s; }
+.log-enter .log-entry:nth-child(3) .log-version { animation-delay: .14s; }
+.log-enter .log-entry:nth-child(4) .log-version { animation-delay: .21s; }
+.log-enter .log-entry:nth-child(5) .log-version { animation-delay: .28s; }
+/* 第 5 条之后统一用 .35s 起步，避免条目多了延迟过长 */
+.log-enter .log-entry:nth-child(n+6) .log-version { animation-delay: .35s; }
+@keyframes log-flip { from { opacity: 0; transform: perspective(420px) rotateX(58deg); } to { opacity: 1; transform: perspective(420px) rotateX(0); } }
 
 /* ---------- 通用按钮 ---------- */
 .btn {
@@ -474,7 +484,8 @@ a:focus-visible, button:focus-visible {
 }
 .play-error-sub { color: var(--text-dim); font-size: 13px; }
 
-/* ---------- 404 页 ---------- */
+/* ---------- 404 页（深夜工作台风格：索引式错误编号 + 琥珀标记） ---------- */
+.nf-index { color: var(--accent); font-size: 12px; font-weight: 750; letter-spacing: .14em; margin: 0 0 6px; }
 .notfound { text-align: center; padding: 60px 0; }
 .nf-emoji { font-size: 72px; display: block; margin-bottom: 8px; }
 .notfound h1 { font-size: 28px; margin: 8px 0; }
@@ -509,6 +520,13 @@ a:focus-visible, button:focus-visible {
 }
 
 /* ---------- 深夜工作台：首页视觉重构 ---------- */
+/* 光标跟随微光：跟随层放在 body 的 ::after 上（body 本身还有 4 层网格背景，
+   不能再叠一层，否则两层背景会互相遮挡）；position:fixed 让它始终铺满视口 */
+body::after {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(600px 420px at var(--glow-x, 50%) var(--glow-y, 8%), rgba(107, 189, 208, .07), transparent 72%);
+}
+main { position: relative; z-index: 1; }
 body {
   background-color: var(--bg);
   background-image:
@@ -529,6 +547,8 @@ body {
 .head-title strong { color: var(--accent); font-weight: 750; }
 .head-tag { max-width: 535px; margin: 0; color: var(--text-dim); font-size: 15px; }
 .head-ver { align-self: center; border-radius: 4px; padding: 3px 8px; color: var(--accent); background: rgba(230, 168, 76, .09); border-color: rgba(230, 168, 76, .35); font-variant-numeric: tabular-nums; }
+/* 工作台时钟：标题行 HH:MM:SS，等宽数字不抖，描边样式与版本号徽标呼应 */
+.head-clock { align-self: center; border-radius: 4px; padding: 3px 8px; color: var(--text-dim); border: 1px solid var(--border); font-size: 13px; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
 .head-actions { gap: 8px; }
 .theme-btn, .head-log { border-radius: 8px; }
 .head-log { font-size: 13px; }
@@ -2856,6 +2876,17 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v1.1.1',
+    date: '2026-12-05 19:53',
+    notes: [
+      '主页标题行新增工作台时钟（HH:MM:SS，本地时间，等宽数字不抖）',
+      '首页背景新增一层跟随鼠标的淡冰蓝光斑（rAF 插值拖影，减少动态效果时不跟随）',
+      '筛选切换时新进场的卡片按 25ms/张 stagger 依次落位（800ms 封顶）',
+      '404 页工作台化：索引式错误编号 ERROR · No.000 + 「返回项目索引」',
+      '更新日志页版本徽标入场小翻转，新→旧依次 stagger',
+    ],
+  },
+  {
     version: 'v1.1',
     date: '2026-12-05 19:43',
     notes: [
@@ -3221,6 +3252,21 @@ function dailySayingBannerHTML() {
   '</section>';
 }
 
+/* ===== 工作台时钟（首页标题行 HH:MM:SS，每秒刷新） ===== */
+var _clockTimer = 0;
+function startHeadClock() {
+  var el = document.getElementById('headClock');
+  if (!el) return;
+  function tick() {
+    var d = new Date();
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    el.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  tick();
+  if (_clockTimer) return; // 全局只保留一个定时器
+  _clockTimer = setInterval(tick, 1000);
+}
+
 function renderHome() {
   view.innerHTML =
     '<header class="head home-enter">' +
@@ -3229,6 +3275,7 @@ function renderHome() {
         '<div class="head-title-row">' +
           '<h1 class="head-title">Medane06 <strong>/ LAB</strong></h1>' +
           '<span class="head-ver" title="当前站点版本">' + CHANGELOG[0].version + '</span>' +
+          '<span class="head-clock" id="headClock" title="本地时间" aria-hidden="true">--:--:--</span>' +
         '</div>' +
         '<p class="head-tag">把好奇心做成可运行的小项目，也收藏每一次完成。</p>' +
       '</div>' +
@@ -3265,6 +3312,9 @@ function renderHome() {
   var tb = document.getElementById('themeToggle');
   if (tb) tb.addEventListener('click', toggleTheme);
   syncThemeBtn();
+  // 工作台时钟：每秒刷新一次 HH:MM:SS；全局只开一个定时器，
+  // 主页重渲染时复用同一个 interval，避免越积越多
+  startHeadClock();
   // 分类筛选按钮
   Array.prototype.forEach.call(view.querySelectorAll('.filter-btn'), function (b) {
     b.addEventListener('click', function () { applyFilter(b.dataset.cat); });
@@ -3372,7 +3422,7 @@ function applyFilter(cat) {
 
   // Invert + Play
   var newCards = Array.prototype.slice.call(grid.querySelectorAll('.card'));
-  newCards.forEach(function (c) {
+  newCards.forEach(function (c, i) {
     var slug = c.dataset.slug;
     var last = c.getBoundingClientRect();
     var first = oldRects[slug];
@@ -3393,11 +3443,13 @@ function applyFilter(cat) {
         c.removeEventListener('transitionend', once);
       });
     } else {
-      // 新进场的卡片：淡入 + 轻微上浮
+      // 新进场的卡片：淡入 + 轻微上浮，按张序 25ms stagger，
+      // 像档案卡一张一张落进格子（张数多时 800ms 封顶，不会拖太长）
+      var delay = Math.min(i * 25, 800);
       c.style.opacity = '0';
       c.style.transform = 'translateY(12px) scale(.97)';
       requestAnimationFrame(function () {
-        c.style.transition = 'opacity .32s ease, transform .32s ease';
+        c.style.transition = 'opacity .32s ease ' + delay + 'ms, transform .32s ease ' + delay + 'ms';
         c.style.opacity = '';
         c.style.transform = '';
         c.addEventListener('transitionend', function once2(e) {
@@ -3626,7 +3678,7 @@ function renderChangelog() {
       '<a class="btn" href="#/" aria-label="返回主页">← 返回主页</a>' +
       '<h1 class="log-title">📜 更新日志</h1>' +
       '<p class="log-sub">从第一个版本至今的所有改动，新版本在最上面。</p>' +
-      '<div class="log-timeline">' +
+      '<div class="log-timeline log-enter">' +
         CHANGELOG.map(function (e) {
           return '<section class="log-entry">' +
             '<div class="log-head"><span class="log-version">' + e.version + '</span>' +
@@ -3638,14 +3690,15 @@ function renderChangelog() {
     '</article>';
 }
 
-/* 友好的 404 */
+/* 友好的 404：沿用工作台语言——索引式错误编号 + 琥珀标记 */
 function renderNotFound() {
   view.innerHTML =
     '<section class="panel notfound">' +
+      '<p class="nf-index" aria-hidden="true">ERROR · No.000</p>' +
       '<span class="nf-emoji" aria-hidden="true">🛸</span>' +
-      '<h1>404 · 页面或项目不存在</h1>' +
+      '<h1>INDEX NOT FOUND · 页面或项目不存在</h1>' +
       '<p>这个地址好像还没有被创建，或者项目 slug 写错了。</p>' +
-      '<a class="btn" href="#/">← 返回主页</a>' +
+      '<a class="btn" href="#/">← 返回项目索引</a>' +
     '</section>';
 }
 
@@ -3692,6 +3745,29 @@ function handleRouteChange() {
 
 // 前进/后退、手机返回手势、直接打开/刷新带 hash 的链接，都靠 hashchange 兜住
 window.addEventListener('hashchange', handleRouteChange);
+
+/* ===== 光标跟随微光：页面背景上的一层淡冰蓝光斑随鼠标缓慢移动 =====
+   用 rAF + lerp 拖影，每帧只写两个 CSS 变量，成本极低；
+   prefers-reduced-motion 下不监听鼠标（光斑停在初始位置），
+   触屏设备没有 mousemove，天然不触发 */
+(function () {
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  var tx = window.innerWidth / 2, ty = 60;  // 目标位置（鼠标）
+  var cx = tx, cy = ty;                     // 当前插值位置
+  window.addEventListener('mousemove', function (e) {
+    if (reduced.matches) return;
+    tx = e.clientX; ty = e.clientY;
+  }, { passive: true });
+  (function loop() {
+    requestAnimationFrame(loop);
+    if (reduced.matches) return;
+    cx += (tx - cx) * 0.08;
+    cy += (ty - cy) * 0.08;
+    if (Math.abs(tx - cx) < 0.5 && Math.abs(ty - cy) < 0.5) return; // 已贴住，停写
+    document.body.style.setProperty('--glow-x', cx.toFixed(1) + 'px');
+    document.body.style.setProperty('--glow-y', cy.toFixed(1) + 'px');
+  })();
+})();
 
 /* Esc 键：运行页 → 简介页 → 主页，逐级返回 */
 window.addEventListener('keydown', function (e) {
