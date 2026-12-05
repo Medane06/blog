@@ -437,6 +437,11 @@ a:focus-visible, button:focus-visible {
 }
 .play-name { flex: 1; text-align: center; font-weight: 700; font-size: 14px; color: var(--text-dim); }
 .play-nav .btn { padding: 8px 14px; font-size: 14px; white-space: nowrap; }
+/* 运行页状态条：导航条下方的 24px 细读数条——左边项目编号 + slug，
+   右边 SESSION 会话计时 + Esc 提示，运行页统一成"仪器面板" */
+.play-statusbar { position: relative; z-index: 200; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 14px; background: color-mix(in srgb, var(--panel-2) 80%, transparent); border-bottom: 1px solid var(--border); color: var(--text-dim); font-size: 11px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.play-statusbar .ps-code { color: var(--accent); font-weight: 750; white-space: nowrap; }
+.play-statusbar .ps-right { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 /* iframe：占满导航条以下的全部区域；手机上全屏、可直接触摸操作 */
 .play-frame {
   flex: 1;
@@ -649,6 +654,12 @@ body {
 .home-enter:nth-child(2) { animation-delay: .05s; }
 .home-enter:nth-child(3) { animation-delay: .10s; }
 @keyframes lab-in { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+
+/* 开机电检序列：工具栏下方闪一行终端状态（JS 控制逐字打出 + 淡出，
+   会话内只播一次；减少动态效果时 JS 不触发，这行样式永远用不到） */
+.lab-boot { margin: 0 0 12px; color: var(--text-dim); font-size: 11px; letter-spacing: .08em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; opacity: .9; }
+.lab-boot::before { content: '▸ '; color: var(--accent); }
+.lab-boot.is-done { opacity: 0; transition: opacity .4s ease; }
 @media (max-width: 560px) {
   .view { padding: 27px 16px 56px; }
   .head { padding-bottom: 23px; margin-bottom: 22px; }
@@ -2909,6 +2920,14 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v1.4',
+    date: '2026-12-05 20:40',
+    notes: [
+      '开机电检序列：进首页会闪一行终端状态 SYS OK · INDEX 08 ITEMS · STORAGE OK · CLOCK SYNCED（逐字打出后淡出，会话内只播一次）',
+      '运行页新增状态条：导航条下方 24px 细读数条——左边 No.0X · slug 项目编号，右边 SESSION 会话计时（本次进入起算）+ ESC 提示，运行页统一为仪器面板观感',
+    ],
+  },
+  {
     version: 'v1.3',
     date: '2026-12-05 20:12',
     notes: [
@@ -3252,8 +3271,13 @@ function storagePrefix() {
 }
 
 /* 离开运行页时必须销毁 iframe：置空 srcdoc 并移除，
-   确保项目里的音频、动画、定时器全部停止 */
+   确保项目里的音频、动画、定时器全部停止；主站自己的会话计时也一并清掉 */
+var playSessionTimer = 0;
+var playSessionStart = 0;
 function destroyProjectIframe() {
+  // 运行页 SESSION 计时器先清掉：必须在 iframe 判断之前——
+  // 外部文件还在 fetch 时（iframe 尚未创建）离开，计时器也得停，否则会泄漏
+  if (playSessionTimer) { clearInterval(playSessionTimer); playSessionTimer = 0; }
   const f = view.querySelector('iframe');
   if (!f) return;
   // 【改动D】销毁前先把"收尾信号"发给 localStorage 垫片：
@@ -3358,6 +3382,33 @@ function startHeadClock() {
   _clockTimer = setInterval(tick, 1000);
 }
 
+/* ===== 开机电检序列（首页工具栏下方闪一行终端状态） =====
+   会话内只播一次（sessionStorage 记一笔），逐字打出约 400ms 后淡出移除。
+   内容带实时读数（索引项目数 / 存储可用），reduced-motion 下直接不触发。 */
+function playBootSequence() {
+  try { if (sessionStorage.getItem('lab-boot-played')) return; } catch (e) {}
+  if (reducedMotion.matches) return;
+  var el = document.getElementById('labBoot');
+  if (!el) return;
+  el.hidden = false;
+  // 项目数用注册表实时长度；存储一项给个"OK"即可（主站 localStorage 一直可用）
+  var items = PROJECTS.length;
+  var lines = 'SYS OK · INDEX ' + String(items).padStart(2, '0') + ' ITEMS · STORAGE OK · CLOCK SYNCED';
+  try { sessionStorage.setItem('lab-boot-played', '1'); } catch (e) {}
+  var i = 0;
+  var id = setInterval(function () {
+    i++;
+    el.textContent = lines.slice(0, i);
+    if (i >= lines.length) {
+      clearInterval(id);
+      setTimeout(function () {
+        el.classList.add('is-done');
+        setTimeout(function () { el.remove(); }, 450);
+      }, 500); // 完整读一遍再淡出
+    }
+  }, 8); // 逐字 ~8ms，整行约 400ms
+}
+
 function renderHome() {
   view.innerHTML =
     '<header class="head home-enter">' +
@@ -3394,6 +3445,7 @@ function renderHome() {
       '</div>' +
       '<span class="lab-project-count">' + String(PROJECTS.length).padStart(2, '0') + ' PROJECTS</span>' +
     '</div>' +
+    '<p class="lab-boot" id="labBoot" aria-hidden="true" hidden></p>' +
     '<div class="home-enter">' + filtersHTML() + '</div>' +
     '<section class="grid home-enter" id="grid" aria-label="项目列表">' +
       gridHTML() +
@@ -3408,6 +3460,8 @@ function renderHome() {
   startHeadClock();
   // 标题解码入场：会话内只在首次渲染时播一次
   if (window.__labDecodeTitle) window.__labDecodeTitle();
+  // 开机电检：会话内只在首次渲染时播一次（逐字打出 400ms 后淡出）
+  playBootSequence();
   // 分类筛选按钮
   Array.prototype.forEach.call(view.querySelectorAll('.filter-btn'), function (b) {
     b.addEventListener('click', function () { applyFilter(b.dataset.cat); });
@@ -3671,7 +3725,10 @@ function renderPlay(slug) {
   const p = bySlug(slug);
   // 【外链项目】没有可运行源码，误入运行页就退回简介页
   if (p.link) { location.replace('#/p/' + p.slug); return; }
-  // 先把导航条铺好（外部文件加载期间也可见，随时能退出）
+  // 项目编号：按注册表顺序取 2 位序号（No.01…），与首页卡片 No.0X 对应
+  const idx = PROJECTS.indexOf(p);
+  const no = String(idx + 1).padStart(2, '0');
+  // 先把导航条 + 状态条铺好（外部文件加载期间也可见，随时能退出）
   view.innerHTML =
     '<div class="play">' +
       '<nav class="play-nav" aria-label="项目导航">' +
@@ -3679,9 +3736,23 @@ function renderPlay(slug) {
         '<span class="play-name" aria-hidden="true">' + p.emoji + ' ' + p.title + '</span>' +
         '<a class="btn" href="#/p/' + p.slug + '" aria-label="查看项目简介">ⓘ 项目简介</a>' +
       '</nav>' +
+      // 状态条：编号 + slug · 右侧 SESSION 会话计时（本次进入运行页起算）+ Esc 提示
+      '<div class="play-statusbar" aria-hidden="true">' +
+        '<span class="ps-code">No.' + no + ' · ' + p.slug + '</span>' +
+        '<span class="ps-right"><span id="playSession">SESSION 00:00</span><span>ESC 返回</span></span>' +
+      '</div>' +
       '<div class="play-stage" role="status" aria-label="项目运行区"></div>' +
     '</div>';
   const stage = view.querySelector('.play-stage');
+  // 会话计时器：每分钟 00:59 进位；路由一离开 renderPlay 重渲染即重置，
+  // 旧 interval 由 destroyProjectIframe() 统一清掉（见下方）
+  playSessionTimer = setInterval(function () {
+    var el = document.getElementById('playSession');
+    if (!el) return;
+    var s = Math.floor((Date.now() - playSessionStart) / 1000);
+    el.textContent = 'SESSION ' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }, 1000);
+  playSessionStart = Date.now();
 
   /* 注入管线：拿到项目 HTML 文本 → 拼桥接脚本 + localStorage 垫片 → srcdoc */
   function launch(projectHtml) {
