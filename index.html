@@ -336,6 +336,8 @@ a:focus-visible, button:focus-visible {
   transition: transform .15s ease, background .15s ease;
 }
 .btn:hover { transform: translateY(-1px); background: var(--panel); }
+/* 按下时回落到原位，"按到实处"的按压反馈 */
+.btn:active { transform: translateY(0); }
 
 /* ---------- 第 2 层：项目简介页 ---------- */
 .panel { max-width: 640px; margin: 0 auto; }
@@ -489,6 +491,7 @@ a:focus-visible, button:focus-visible {
   transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
 }
 .filter-btn:hover { color: var(--text); transform: translateY(-1px); }
+.filter-btn:active { transform: translateY(0); }
 .filter-btn.is-active {
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   color: #fff; border-color: transparent;
@@ -539,6 +542,7 @@ body {
 .filters { gap: 7px; margin: 0 0 22px; }
 .filter-btn { min-height: 36px; padding: 7px 12px; border-radius: 7px; background: rgba(17, 26, 35, .62); font-size: 13px; letter-spacing: .02em; }
 .filter-btn:hover { color: var(--text); border-color: rgba(230, 168, 76, .58); transform: translateY(-1px); }
+.filter-btn:active { transform: translateY(0); }
 .filter-btn.is-active { color: var(--accent); background: rgba(230, 168, 76, .10); border-color: rgba(230, 168, 76, .58); }
 .filter-n { padding-left: 6px; border-left: 1px solid currentColor; font-size: 11px; }
 
@@ -549,14 +553,23 @@ body {
 .card:hover, .card:focus-visible { transform: translateY(-2px); box-shadow: var(--shadow); border-color: rgba(230, 168, 76, .62); }
 .card:hover::after, .card:focus-visible::after { border-color: rgba(230, 168, 76, .18); }
 .card-cover { position: relative; height: 146px; margin: 8px 8px 0; overflow: hidden; border-radius: 5px 5px 3px 3px; place-items: center; }
-.card-cover::before { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.10) 1px, transparent 1px); background-size: 21px 21px; mix-blend-mode: soft-light; opacity: .48; }
+.card-cover::before { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.10) 1px, transparent 1px); background-size: 21px 21px; mix-blend-mode: soft-light; opacity: .48; transition: background-position .6s cubic-bezier(.22,.61,.36,1); }
+/* 悬停时封面网格底纹缓慢平移，像玻璃下的刻线在滑动 */
+.card:hover .card-cover::before, .card:focus-visible .card-cover::before { background-position: 10px 6px, 10px 6px; }
 .card-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 46%, rgba(7, 12, 17, .42)); }
 .card-emoji { position: relative; z-index: 1; font-size: 56px; transition: transform .24s cubic-bezier(.22,.61,.36,1); }
 .card:hover .card-emoji { transform: translateY(-4px) scale(1.06) rotate(-6deg); }
 .card-no, .card-state, .card-arrow { position: absolute; z-index: 2; font-size: 11px; font-weight: 750; letter-spacing: .11em; }
-.card-no { top: 12px; left: 13px; color: rgba(255, 255, 255, .88); }
+.card-no { top: 12px; left: 13px; color: rgba(255, 255, 255, .88); transition: color .22s ease; }
+/* 悬停时编号染成琥珀色，像被索引系统标记了一下 */
+.card:hover .card-no, .card:focus-visible .card-no { color: var(--accent); }
 .card-state { top: 12px; right: 13px; display: flex; align-items: center; gap: 5px; color: rgba(255, 255, 255, .82); letter-spacing: .05em; }
-.card-state::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #d8f19f; box-shadow: 0 0 10px rgba(216, 241, 159, .75); }
+.card-state::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #d8f19f; box-shadow: 0 0 10px rgba(216, 241, 159, .75); animation: state-breathe 3s ease-in-out infinite; }
+/* 状态灯缓慢呼吸：全站卡片同时"活着" */
+@keyframes state-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
 .card-body { position: relative; padding: 16px 18px 19px; gap: 8px; }
 .card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .card-title { font-size: 18px; letter-spacing: -.015em; }
@@ -2840,6 +2853,13 @@ $("stockSearch").addEventListener("input", function(){
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v1.0.6',
+    date: '2026-12-05 19:43',
+    notes: [
+      '新增四组工作台微交互：卡片编号悬停染成琥珀色、按钮按下回落实感、卡片封面网格底纹悬停缓慢平移、卡片状态灯 3s 呼吸动画',
+    ],
+  },
   {
     version: 'v1.0.5',
     date: '2026-12-05 19:34',
