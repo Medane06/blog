@@ -544,7 +544,7 @@ body { position: relative; }
 .statusbar-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 背景网格 LED 巡检：随机格子的 28px 小块短暂亮起（JS 创建/移除元素，
    绝对定位对齐 body 网格；减少动态效果时 JS 不生成，元素不会存在） */
-.grid-blink-cell { position: absolute; z-index: 0; width: 28px; height: 28px; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(230, 168, 76, .16), rgba(107, 189, 208, .06) 68%, transparent 78%); animation: cell-blink .3s ease-out; }
+.grid-blink-cell { position: absolute; z-index: 0; width: 28px; height: 28px; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(230, 168, 76, .24), rgba(107, 189, 208, .09) 62%, transparent 78%); box-shadow: 0 0 14px rgba(230, 168, 76, .10); animation: cell-blink .3s ease-out; }
 @keyframes cell-blink { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
 /* 首页标题解码入场：逐字乱码闪烁后定格（JS 写 .title-decode，CSS 只负责闪烁节奏） */
 .title-decode { animation: title-decode .18s steps(3, end) 2; }
@@ -2919,6 +2919,7 @@ const CHANGELOG = [
       '404 页错误编号改为每次进入随机生成（ERROR · No.247），每次迷路都是新档案',
       '更新日志页时间线竖线随条目依次"生长"入场（70ms 逐条 stagger，与版本徽标翻转叠加）',
       '背景网格新增 LED 巡检：每 6~10 秒随机点亮一个 28px 格子 300ms，整面墙持续"活"着（减少动态效果时不生成）',
+      'LED 巡检修正：横向铺满整个视口宽度（此前只在左侧 364px 内亮）、70% 优先落在当前可视区间、亮度微提',
     ],
   },
   {
@@ -3861,9 +3862,20 @@ window.addEventListener('hashchange', handleRouteChange);
     if (reduced.matches) return;
     var cell = document.createElement('span');
     cell.className = 'grid-blink-cell';
-    // 随机落在文档网格的某个 28px 格子上（纵向随机，横向限 0~12 格）
-    cell.style.left = Math.floor(Math.random() * 13) * 28 + 'px';
-    cell.style.top = Math.floor(Math.random() * document.body.scrollHeight / 28) * 28 + 'px';
+    // 横向铺满整个视口宽度；纵向 70% 概率落在当前可视区间内（贴着读屏位置巡检），
+    // 30% 随机落在整份文档的其它位置，保持"全墙面"的感觉
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var cols = Math.max(1, Math.floor(vw / 28));
+    var left = Math.floor(Math.random() * cols) * 28;
+    var top;
+    if (Math.random() < 0.7) {
+      top = (window.scrollY + Math.floor(Math.random() * vh / 28) * 28);
+    } else {
+      top = Math.floor(Math.random() * document.body.scrollHeight / 28) * 28;
+    }
+    cell.style.left = left + 'px';
+    cell.style.top = top + 'px';
     document.body.appendChild(cell);
     setTimeout(function () { cell.remove(); }, 400);
     setTimeout(blinkCell, 6000 + Math.random() * 4000); // 6~10s 一次
