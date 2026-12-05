@@ -289,10 +289,19 @@ a:focus-visible, button:focus-visible {
   .ds-go { margin-top: 6px; }
 }
 
-/* ---------- 更新日志页（#/changelog） ---------- */
+/* 更新日志页（#/changelog） ---------- */
 .log-panel { max-width: 720px; }
 .log-title { font-size: 30px; margin: 16px 0 4px; }
 .log-sub { color: var(--text-dim); margin: 0 0 26px; }
+/* 时间线"生长"：进日志页时各条目从上往下依次淡入（每条自带 border-left 竖线段，
+   段落按序出现，竖线就像被逐段画出来）；挂在 .log-enter 上，重进可重播 */
+.log-enter .log-entry { animation: log-line-in .35s ease-out both; }
+.log-enter .log-entry:nth-child(2) { animation-delay: .07s; }
+.log-enter .log-entry:nth-child(3) { animation-delay: .14s; }
+.log-enter .log-entry:nth-child(4) { animation-delay: .21s; }
+.log-enter .log-entry:nth-child(5) { animation-delay: .28s; }
+.log-enter .log-entry:nth-child(n+6) { animation-delay: .35s; }
+@keyframes log-line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 /* 时间线样式：左侧竖线 + 圆点，每个版本一节 */
 .log-entry {
   position: relative;
@@ -527,6 +536,19 @@ body::after {
   background: radial-gradient(600px 420px at var(--glow-x, 50%) var(--glow-y, 8%), rgba(107, 189, 208, .07), transparent 72%);
 }
 main { position: relative; z-index: 1; }
+/* body 作为 LED 巡检格子的定位参照（绝对定位的格子贴在文档坐标系上） */
+body { position: relative; }
+/* 底部状态栏：贴住视口的 28px 细读数条（坐标 / 快捷键提示） */
+.statusbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px; background: color-mix(in srgb, var(--panel) 88%, transparent); border-top: 1px solid var(--border); color: var(--text-dim); font-size: 11px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.statusbar-coords { color: var(--accent); white-space: nowrap; }
+.statusbar-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 背景网格 LED 巡检：随机格子的 28px 小块短暂亮起（JS 创建/移除元素，
+   绝对定位对齐 body 网格；减少动态效果时 JS 不生成，元素不会存在） */
+.grid-blink-cell { position: absolute; z-index: 0; width: 28px; height: 28px; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(230, 168, 76, .16), rgba(107, 189, 208, .06) 68%, transparent 78%); animation: cell-blink .3s ease-out; }
+@keyframes cell-blink { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
+/* 首页标题解码入场：逐字乱码闪烁后定格（JS 写 .title-decode，CSS 只负责闪烁节奏） */
+.title-decode { animation: title-decode .18s steps(3, end) 2; }
+@keyframes title-decode { 50% { opacity: .25; } }
 body {
   background-color: var(--bg);
   background-image:
@@ -549,6 +571,8 @@ body {
 .head-ver { align-self: center; border-radius: 4px; padding: 3px 8px; color: var(--accent); background: rgba(230, 168, 76, .09); border-color: rgba(230, 168, 76, .35); font-variant-numeric: tabular-nums; }
 /* 工作台时钟：标题行 HH:MM:SS，等宽数字不抖，描边样式与版本号徽标呼应 */
 .head-clock { align-self: center; border-radius: 4px; padding: 3px 8px; color: var(--text-dim); border: 1px solid var(--border); font-size: 13px; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+/* 日期铭牌：时钟旁补上「2026-12-05 · W49」，组成完整时间戳刻线 */
+.head-date { align-self: center; border-radius: 4px; padding: 3px 8px; color: var(--text-dim); border: 1px solid var(--border); font-size: 13px; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
 .head-actions { gap: 8px; }
 .theme-btn, .head-log { border-radius: 8px; }
 .head-log { font-size: 13px; }
@@ -565,9 +589,12 @@ body {
 .filter-btn:active { transform: translateY(0); }
 .filter-btn.is-active { color: var(--accent); background: rgba(230, 168, 76, .10); border-color: rgba(230, 168, 76, .58); }
 .filter-n { padding-left: 6px; border-left: 1px solid currentColor; font-size: 11px; }
+/* 筛选 chip 上的数字快捷键提示（对应键盘 1-9） */
+.filter-key { padding: 1px 4px; border: 1px solid var(--border); border-radius: 3px; color: var(--text-dim); font-size: 10px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.filter-btn.is-active .filter-key { color: var(--accent); border-color: rgba(230, 168, 76, .4); }
 
 /* 项目档案卡 */
-.grid { gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); }
+.grid { gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); cursor: crosshair; } /* 工作台准星：网格区域用十字光标 */
 .card { position: relative; border-radius: 10px; background: color-mix(in srgb, var(--panel) 94%, transparent); box-shadow: none; }
 .card::after { content: ''; position: absolute; inset: 7px; pointer-events: none; border: 1px solid rgba(203, 216, 219, .075); border-radius: 5px; transition: border-color .22s ease; }
 .card:hover, .card:focus-visible { transform: translateY(-2px); box-shadow: var(--shadow); border-color: rgba(230, 168, 76, .62); }
@@ -655,6 +682,12 @@ body {
 
 <!-- 所有页面都渲染进这个容器，路由切换时整体替换它的内容 -->
 <main id="view" class="view"></main>
+
+<!-- 工作台状态栏：左边实时鼠标坐标（4 位补零），右边键盘提示；纯装饰层，不拦事件 -->
+<div class="statusbar" aria-hidden="true">
+  <span class="statusbar-coords" id="statusCoords">X:0000 · Y:0000</span>
+  <span class="statusbar-hint">KEYS: 1-9 FILTER · T THEME · ESC BACK</span>
+</div>
 
 <!-- ============================================================
      ===== PROJECT TEMPLATES：新增项目时在此追加一个 template =====
@@ -2876,6 +2909,19 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v1.3',
+    date: '2026-12-05 20:12',
+    notes: [
+      '底部新增工作台状态栏：左侧实时鼠标坐标读数（X:0412 · Y:0187），右侧键盘快捷键提示',
+      '键盘快捷键：1-9 直接切换项目筛选（筛选 chip 上新增 kbd 编号提示）、T 切换深浅主题；筛选网格区域改用十字准星光标',
+      '主页标题行新增日期铭牌（2026-12-05 · W49，ISO 周数），与时钟组成完整时间戳刻线',
+      '首页标题「Medane06 / LAB」会话内首次加载时播放 240ms 乱码解码动画（之后定格，减少动态效果时跳过）',
+      '404 页错误编号改为每次进入随机生成（ERROR · No.247），每次迷路都是新档案',
+      '更新日志页时间线竖线随条目依次"生长"入场（70ms 逐条 stagger，与版本徽标翻转叠加）',
+      '背景网格新增 LED 巡检：每 6~10 秒随机点亮一个 28px 格子 300ms，整面墙持续"活"着（减少动态效果时不生成）',
+    ],
+  },
+  {
     version: 'v1.2',
     date: '2026-12-05 19:53',
     notes: [
@@ -3252,17 +3298,61 @@ function dailySayingBannerHTML() {
   '</section>';
 }
 
-/* ===== 工作台时钟（首页标题行 HH:MM:SS，每秒刷新） ===== */
+/* ===== 标题解码入场（首页 h1：乱码闪烁 240ms 后定格） =====
+   只在每次会话首次渲染主页时播一次（sessionStorage 记一笔），
+   prefers-reduced-motion 下直接跳过。逐帧把标题文字替换成
+   "MEDANE06 / LAB" 字符集里的随机字符，最后一帧还原 */
+var TITLE_FINAL_HTML = 'Medane06 <strong>/ LAB</strong>';
+window.__labDecodeTitle = function () {
+  try { if (sessionStorage.getItem('lab-title-decoded')) return; } catch (e) {}
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var h = view.querySelector('.head-title');
+  if (!h || h.__decoded) return;
+  h.__decoded = true;
+  try { sessionStorage.setItem('lab-title-decoded', '1'); } catch (e) {}
+  var pool = 'MEDANE0/LABX#·';
+  var text = 'Medane06 / LAB';
+  var frames = 8; // 8 帧 × 30ms = 240ms，克制版
+  var i = 0;
+  var id = setInterval(function () {
+    i++;
+    if (i >= frames) {
+      clearInterval(id);
+      h.innerHTML = TITLE_FINAL_HTML; // 还原 strong 强调样式
+      h.classList.remove('title-decode');
+      return;
+    }
+    h.classList.add('title-decode');
+    // 逐字收敛：前 i/frames 比例的字已定格，其余仍是乱码
+    var locked = Math.floor(text.length * i / frames);
+    var out = '';
+    for (var c = 0; c < text.length; c++) {
+      var ch = text[c];
+      if (ch === ' ') { out += ' '; continue; }
+      out += c < locked ? ch : pool[Math.floor(Math.random() * pool.length)];
+    }
+    h.textContent = out;
+  }, 30);
+};
 var _clockTimer = 0;
 function startHeadClock() {
   var el = document.getElementById('headClock');
-  if (!el) return;
+  var dl = document.getElementById('headDate');
+  if (!el && !dl) return;
   function tick() {
     var d = new Date();
     var pad = function (n) { return String(n).padStart(2, '0'); };
-    el.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    if (el) el.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
   }
   tick();
+  // 日期铭牌只算一次：YYYY-MM-DD + ISO 周数（W01-W53）
+  if (dl) {
+    var d = new Date();
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    var jan4 = new Date(d.getFullYear(), 0, 4);
+    var week = 1 + Math.round(((d - jan4) / 86400000 - jan4.getDay() + 3) / 7);
+    dl.textContent = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' · W' + pad(week);
+  }
   if (_clockTimer) return; // 全局只保留一个定时器
   _clockTimer = setInterval(tick, 1000);
 }
@@ -3276,6 +3366,7 @@ function renderHome() {
           '<h1 class="head-title">Medane06 <strong>/ LAB</strong></h1>' +
           '<span class="head-ver" title="当前站点版本">' + CHANGELOG[0].version + '</span>' +
           '<span class="head-clock" id="headClock" title="本地时间" aria-hidden="true">--:--:--</span>' +
+          '<span class="head-date" id="headDate" title="本地日期 · ISO 周" aria-hidden="true">----</span>' +
         '</div>' +
         '<p class="head-tag">把好奇心做成可运行的小项目，也收藏每一次完成。</p>' +
       '</div>' +
@@ -3312,9 +3403,10 @@ function renderHome() {
   var tb = document.getElementById('themeToggle');
   if (tb) tb.addEventListener('click', toggleTheme);
   syncThemeBtn();
-  // 工作台时钟：每秒刷新一次 HH:MM:SS；全局只开一个定时器，
-  // 主页重渲染时复用同一个 interval，避免越积越多
+  // 工作台时钟 / 日期铭牌：每秒刷新；全局只开一个定时器，主页重渲染时复用
   startHeadClock();
+  // 标题解码入场：会话内只在首次渲染时播一次
+  if (window.__labDecodeTitle) window.__labDecodeTitle();
   // 分类筛选按钮
   Array.prototype.forEach.call(view.querySelectorAll('.filter-btn'), function (b) {
     b.addEventListener('click', function () { applyFilter(b.dataset.cat); });
@@ -3346,12 +3438,14 @@ function filteredProjects() {
 }
 function filtersHTML() {
   var cats = ['all'].concat(projectCategories());
-  return '<div class="filters" role="group" aria-label="项目分类筛选">' + cats.map(function (c) {
+  return '<div class="filters" role="group" aria-label="项目分类筛选">' + cats.map(function (c, i) {
     var label = c === 'all' ? '全部' : c;
     var count = c === 'all' ? PROJECTS.length : PROJECTS.filter(function (p) { return projectCategory(p) === c; }).length;
     var active = currentFilter === c;
+    // 数字键 1-9 可直切分类（超过 9 个分类时不再显示快捷键）
+    var keyHint = i < 9 ? '<kbd class="filter-key">' + (i + 1) + '</kbd>' : '';
     return '<button class="filter-btn' + (active ? ' is-active' : '') + '" type="button"' +
-      ' data-cat="' + c + '" aria-pressed="' + active + '">' + label +
+      ' data-cat="' + c + '" aria-pressed="' + active + '">' + label + keyHint +
       '<span class="filter-n">' + count + '</span></button>';
   }).join('') + '</div>';
 }
@@ -3690,11 +3784,12 @@ function renderChangelog() {
     '</article>';
 }
 
-/* 友好的 404：沿用工作台语言——索引式错误编号 + 琥珀标记 */
+/* 友好的 404：沿用工作台语言——索引式错误编号 + 琥珀标记；编号随机，每次迷路都是"新档案" */
 function renderNotFound() {
+  var no = String(Math.floor(Math.random() * 999) + 1).padStart(3, '0');
   view.innerHTML =
     '<section class="panel notfound">' +
-      '<p class="nf-index" aria-hidden="true">ERROR · No.000</p>' +
+      '<p class="nf-index" aria-hidden="true">ERROR · No.' + no + '</p>' +
       '<span class="nf-emoji" aria-hidden="true">🛸</span>' +
       '<h1>INDEX NOT FOUND · 页面或项目不存在</h1>' +
       '<p>这个地址好像还没有被创建，或者项目 slug 写错了。</p>' +
@@ -3745,6 +3840,53 @@ function handleRouteChange() {
 
 // 前进/后退、手机返回手势、直接打开/刷新带 hash 的链接，都靠 hashchange 兜住
 window.addEventListener('hashchange', handleRouteChange);
+
+/* ===== 状态栏坐标读数：把鼠标位置实时写进左下角（4 位补零，等宽不抖） =====
+   passive 监听 + textContent 直写，几乎零成本；减少动态效果下保留（坐标是读数不是动效） */
+(function () {
+  var el = document.getElementById('statusCoords');
+  if (!el) return;
+  var pad4 = function (n) { return String(Math.max(0, n | 0)).padStart(4, '0'); };
+  window.addEventListener('mousemove', function (e) {
+    el.textContent = 'X:' + pad4(e.clientX) + ' · Y:' + pad4(e.clientY);
+  }, { passive: true });
+})();
+
+/* ===== 背景网格 LED 巡检：每 6~10 秒随机点亮一个 28px 格子（300ms 亮灭） =====
+   格子绝对定位对齐 body 的 28px 网格，z-index 0 垫在内容下面；
+   减少动态效果时完全不生成，整站安静 */
+(function () {
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  function blinkCell() {
+    if (reduced.matches) return;
+    var cell = document.createElement('span');
+    cell.className = 'grid-blink-cell';
+    // 随机落在文档网格的某个 28px 格子上（纵向随机，横向限 0~12 格）
+    cell.style.left = Math.floor(Math.random() * 13) * 28 + 'px';
+    cell.style.top = Math.floor(Math.random() * document.body.scrollHeight / 28) * 28 + 'px';
+    document.body.appendChild(cell);
+    setTimeout(function () { cell.remove(); }, 400);
+    setTimeout(blinkCell, 6000 + Math.random() * 4000); // 6~10s 一次
+  }
+  setTimeout(blinkCell, 2500); // 进页 2.5s 后开始巡检，不打扰首屏
+})();
+
+/* ===== 键盘快捷键：1-9 切筛选（仅主页）/ T 切主题 / Esc 逐级回退 =====
+   在输入框里打字时一律不响应（本页没有输入框，防御性写法） */
+window.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  var tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  var k = e.key;
+  if (k >= '1' && k <= '9' && currentRoute.name === 'home') {
+    var cats = ['all'].concat(projectCategories());
+    var idx = parseInt(k, 10) - 1;
+    if (idx < cats.length) applyFilter(cats[idx]);
+  } else if (k === 't' || k === 'T') {
+    toggleTheme();
+  }
+  // Esc 的逐级回退已有独立监听（见上方 keydown Esc 块），这里不重复
+});
 
 /* ===== 光标跟随微光：页面背景上的一层淡冰蓝光斑随鼠标缓慢移动 =====
    用 rAF + lerp 拖影，每帧只写两个 CSS 变量，成本极低；
