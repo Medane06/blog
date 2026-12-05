@@ -617,6 +617,8 @@ body {
   /* 主题切换的过渡与图标旋转同样关掉（选择器更具体，需显式覆盖） */
   html.theme-anim, html.theme-anim * { transition: none !important; }
   .theme-ico.spin { animation: none !important; }
+  /* 卡片状态灯的呼吸动画挂在 ::before 伪元素上，`*` 选不中，需显式关掉 */
+  .card-state::before { animation: none !important; }
 }
 </style>
 <script>
