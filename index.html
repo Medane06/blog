@@ -972,131 +972,117 @@ body {
 <link rel="icon" href="data:,">
 <title>股票模拟器</title>
 <style>
-  /* ===== 深色主题基础 ===== */
+  /* ===== 主题变量：对齐主站「深夜工作台」配色（石墨蓝底 + 琥珀操作色 + 冰蓝状态色） ===== */
   :root{
-    --bg:#0a0e1a;
-    --glass:rgba(255,255,255,.08);
-    --glass-brd:rgba(255,255,255,.16);
-    --glass-hi:rgba(255,255,255,.55);
-    --glass-sh:rgba(0,0,0,.35);
-    --text:#eef2fb; --muted:#93a1bf;
-    --up:#ff5c5c; --down:#00e5a1; --gold:#ffd968;
-    --up-dim:rgba(255,92,92,.16); --down-dim:rgba(0,229,161,.16);
-    --line:rgba(255,255,255,.14);
-    /* 玻璃跟随高光（JS 更新 --mx --my） */
-    --mx:50%; --my:0%; --glow:0;
-    /* 苹果式同心圆角变量：外层 --r-card，内层 ≈ 外层 − 内边距 */
-    --r-card:24px; --r-inner:14px; --r-btn:12px; --r-chip:8px;
+    --bg:#0a0f15;
+    --panel:#111a23;
+    --panel-2:#172330;
+    --text:#e8edf0; --text-dim:#91a0ad;
+    --accent:#e6a84c;      /* 琥珀：主操作色（前进一根 / 选中态 / 关键数字） */
+    --accent-2:#6bbdd0;   /* 冰蓝：状态色（焦点 / 选中行 / 光晕） */
+    --border:#263746;
+    --grid-line:rgba(153,183,197,.055);
+    --shadow:0 16px 42px rgba(0,0,0,.30);
+    /* 涨跌语义色（涨红跌绿，向工作台低饱和色域收敛） */
+    --up:#f4655f; --down:#3fd0a4;
+    --up-dim:rgba(244,101,95,.14); --down-dim:rgba(63,208,164,.14);
+    /* 图表画布配色（JS 读这些变量画 Canvas，深浅主题各自合适） */
+    --chart-grid:rgba(153,183,197,.16);
+    --chart-label:rgba(232,237,240,.75);
+    --chart-chip:rgba(17,26,35,.88);
+    --chart-chip-text:#fff;
+    /* 兼容别名：下方样式沿用的旧变量名统一指到新色板 */
+    --muted:var(--text-dim);
+    --line:rgba(153,183,197,.14);
+    /* 圆角收敛到主站小圆角体系（不再是 24px 大圆角玻璃） */
+    --r-card:14px; --r-inner:10px; --r-btn:9px; --r-chip:7px;
+  }
+  /* 系统偏好浅色：跟随主站的浅色工作台色板（iframe 内只能读系统偏好，读不到主站手动切换） */
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f2f2ed;
+      --panel:#fafaf6;
+      --panel-2:#e8ebe5;
+      --text:#17222b; --text-dim:#61717a;
+      --accent:#a96516;
+      --accent-2:#267b91;
+      --border:#cbd3cf;
+      --grid-line:rgba(37,61,70,.055);
+      --shadow:0 16px 38px rgba(27,39,46,.10);
+      --up:#c94a44; --down:#1e9e74;
+      --up-dim:rgba(201,74,68,.12); --down-dim:rgba(30,158,116,.12);
+      --line:rgba(37,61,70,.14);
+      --chart-grid:rgba(37,61,70,.22);
+      --chart-label:rgba(23,34,43,.75);
+      --chart-chip:rgba(250,250,246,.92);
+      --chart-chip-text:#17222b;
+    }
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{
-    background:var(--bg); color:var(--text);
-    font:14px/1.5 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    color:var(--text);
+    font:14px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
     overflow-x:hidden;
     -webkit-font-smoothing:antialiased;
     text-rendering:optimizeLegibility;
+    /* 主站同款工作台底色：28px 细网格 + 冰蓝 / 琥珀两团低透明度光晕（取代四色彩斑） */
+    background-color:var(--bg);
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+      radial-gradient(760px 460px at 86% -12%, rgba(107,189,208,.10), transparent 62%),
+      radial-gradient(620px 410px at -7% 56%, rgba(230,168,76,.07), transparent 64%);
+    background-size:28px 28px, 28px 28px, auto, auto;
+    background-attachment:fixed;
   }
 
-  /* ===== 动态背景层：4 个模糊彩色光斑缓慢漂移（不拦截鼠标） ===== */
-  .bgfx{
-    position:fixed; inset:0; z-index:-1; overflow:hidden;
-    pointer-events:none;
-    background:var(--bg);
-  }
-  .bgfx .b{position:absolute; border-radius:50%; filter:blur(90px); opacity:.55}
-  .bgfx .b1{width:46vw; height:46vw; left:-8%; top:-10%;
-    background:radial-gradient(circle at 40% 40%, #3d5bff, transparent 70%);
-    animation:drift1 26s ease-in-out infinite alternate}
-  .bgfx .b2{width:40vw; height:40vw; right:-6%; top:8%;
-    background:radial-gradient(circle at 60% 40%, #8a3dff, transparent 70%);
-    animation:drift2 34s ease-in-out infinite alternate}
-  .bgfx .b3{width:38vw; height:38vw; left:18%; bottom:-12%;
-    background:radial-gradient(circle at 50% 50%, #00c2d6, transparent 70%);
-    animation:drift3 30s ease-in-out infinite alternate}
-  .bgfx .b4{width:24vw; height:24vw; right:14%; bottom:6%;
-    background:radial-gradient(circle at 50% 50%, #ff9a3d, transparent 70%);
-    opacity:.4; animation:drift4 38s ease-in-out infinite alternate}
-  @keyframes drift1{from{transform:translate(0,0) scale(1)}to{transform:translate(9vw,6vh) scale(1.15)}}
-  @keyframes drift2{from{transform:translate(0,0) scale(1.1)}to{transform:translate(-7vw,9vh) scale(.95)}}
-  @keyframes drift3{from{transform:translate(0,0) scale(.95)}to{transform:translate(8vw,-7vh) scale(1.1)}}
-  @keyframes drift4{from{transform:translate(0,0)}to{transform:translate(-10vw,-5vh) scale(1.2)}}
-
-  /* ===== 玻璃卡片（重构）：
-     .glass 容器本身【不】设置 backdrop-filter / filter / opacity / mask / will-change，
-     避免它成为"背景根"——否则嵌套的折射层采样到的不是页面背景，
-     而是卡片自己的标题、按钮和 canvas，把文字一起扭曲（重影根源）。
-     磨砂 blur 移到专用背景层 ::before（位于文字之下、不含任何文字）；
-     仅图表卡片的背景层额外叠加 url(#refract)（JS 检测后加 html.refr）。
-     静态镜面渐变（::before 背景）与鼠标跟随高光（::after）都在文字（z-index:1）之下。 */
+  /* ===== 面板卡片（对齐主站「工作台档案」风格）：
+     实心石墨蓝面板 + 描边 + 内侧 7px 细刻线（card::after 同款），
+     不再有磨砂 blur / 折射 / 鼠标跟随高光 —— 与主页卡片观感一致 ===== */
   .glass{
-    background:var(--glass);
-    border:1px solid var(--glass-brd);
+    background:color-mix(in srgb, var(--panel) 94%, transparent);
+    border:1px solid var(--border);
     border-radius:var(--r-card);
     padding:14px;
     position:relative;
     overflow:hidden;
-    /* 边缘高光：上/左亮、下/暗，外加大范围柔和阴影制造悬浮感 */
-    box-shadow:
-      inset 0 1px 0 rgba(255,255,255,.25),
-      inset 1px 0 0 rgba(255,255,255,.12),
-      inset 0 -1px 0 rgba(0,0,0,.25),
-      inset -1px 0 0 rgba(0,0,0,.12),
-      0 12px 40px rgba(0,0,0,.35);
+    box-shadow:var(--shadow);
   }
-  /* 直接子元素（文字内容）抬到所有背景层之上（z-index:1 > 0）；
-     文字自身不挂任何 filter / text-shadow，保证清晰无重影 */
-  .glass > *{position:relative; z-index:1}
-  /* 专用背景层：磨砂 blur + 静态镜面渐变，位于文字之下 */
+  /* 内侧细刻线：主站卡片同款（inset 7px 的一圈浅色描边） */
   .glass::before{
-    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
-    border-radius:inherit;
-    background:linear-gradient(135deg, rgba(255,255,255,.10) 0%,
-      rgba(255,255,255,.03) 34%, rgba(255,255,255,0) 60%);
-    backdrop-filter:blur(20px) saturate(180%);
-    -webkit-backdrop-filter:blur(20px) saturate(180%);
+    content:""; position:absolute; inset:7px; z-index:0; pointer-events:none;
+    border:1px solid rgba(203,216,219,.075);
+    border-radius:calc(var(--r-card) - 7px);
   }
-  /* 跟随鼠标的柔和径向高光（--mx/--my/--glow 由 JS 更新，rAF 节流），位于文字之下 */
-  .glass::after{
-    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
-    border-radius:inherit;
-    background:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),
-      rgba(255,255,255,.13) 0%, transparent 62%);
-    opacity:var(--glow,0);
-    transition:opacity .35s ease;
-  }
-  /* 折射：仅图表卡片的背景层叠加 SVG 位移滤镜（渐进增强，JS 检测后加 html.refr）；
-     折射层位于内容之下，只扭曲页面背景，不扭曲卡片内的文字与 canvas */
-  html.refr .chartcard::before{
-    backdrop-filter:url(#refract) blur(20px) saturate(180%);
-    -webkit-backdrop-filter:url(#refract) blur(20px) saturate(180%);
-  }
+  /* 直接子元素（文字内容）抬到背景层之上（z-index:1 > 0） */
+  .glass > *{position:relative; z-index:1}
 
   /* ===== 顶栏与资产条 ===== */
   .wrap{display:flex; flex-direction:column; gap:14px; max-width:1400px; margin:0 auto; padding:14px}
   .card{padding:14px}
   .topbar{display:flex; flex-wrap:wrap; align-items:center; gap:12px}
-  .topbar h1{font-size:18px; margin:0; letter-spacing:.5px}
+  .topbar h1{font-size:17px; margin:0; letter-spacing:.02em; font-weight:750}
+  .topbar h1::before{content:"No.02 · stock"; display:block; color:var(--accent);
+    font-size:10px; font-weight:750; letter-spacing:.14em; margin-bottom:3px}
   .spacer{flex:1}
   .ctl{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
-  .badge{
-    font-size:12px; padding:2px 10px; border-radius:var(--r-chip);
-    background:var(--up-dim); color:var(--up);
-    border:1px solid rgba(255,255,255,.2);
-  }
 
-  /* 手动行情控制条：主按钮「前进一根」金色强调 + tick 读数 */
+  /* 手动行情控制条：主按钮「前进一根」琥珀强调（主站 launch 按钮同款语义色）+ tick 读数 */
   .nextbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
   #btnNext{
-    min-height:40px; padding:8px 22px; font-weight:700; border-radius:14px;
-    background:rgba(255,217,104,.14); border-color:rgba(255,217,104,.5); color:#ffe9a8;
+    min-height:40px; padding:8px 22px; font-weight:700; border-radius:12px;
+    background:color-mix(in srgb, var(--accent) 14%, transparent);
+    border:1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+    color:var(--accent);
     letter-spacing:.02em;
   }
-  #btnNext:hover{filter:none; background:rgba(255,217,104,.24)}
-  #btnNext:active{transform:scale(.96)}
+  #btnNext:hover{filter:none; background:color-mix(in srgb, var(--accent) 24%, transparent); transform:translateY(-1px)}
+  #btnNext:active{transform:translateY(0)}
   .next-tick{font-size:12px; min-width:76px; text-align:center;
-    padding:2px 10px; border-radius:var(--r-chip); background:rgba(255,255,255,.05);
-    border:1px solid var(--glass-brd); font-variant-numeric:tabular-nums}
+    padding:2px 10px; border-radius:var(--r-chip); background:var(--panel-2);
+    border:1px solid var(--border); color:var(--text-dim);
+    font-variant-numeric:tabular-nums}
 
   .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
   .stat{padding:10px 14px}
@@ -1106,58 +1092,53 @@ body {
   .pos{color:var(--up)} .neg{color:var(--down)} .muted{color:var(--muted)}
   .tabnums{font-variant-numeric:tabular-nums}
 
-  /* ===== 控件：苹果式连续曲线圆角矩形（不再是全胶囊） =====
-     普通按钮高约 34px、圆角 var(--r-btn)；板块标签小按钮高约 26px、圆角 9px；
-     买入/卖出略大，高约 40px、圆角 14px。圆角值均不超过元素高度的一半。
-     连续曲线由 corner-shape:squircle 实现（@supports 保护，不支持则回退普通圆角） */
+  /* ===== 控件：对齐主站按钮体系（实心面板色 + 描边 + 琥珀悬停，小圆角） ===== */
   button, .pill{
     font:inherit; color:var(--text);
-    background:rgba(255,255,255,.07);
-    border:1px solid var(--glass-brd);
+    background:var(--panel-2);
+    border:1px solid var(--border);
     border-radius:var(--r-btn);
     padding:6px 14px; cursor:pointer;
-    transition:filter .15s, transform .1s, background .15s, color .15s;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.25);
+    transition:transform .15s ease, background .15s, border-color .15s, color .15s;
   }
-  button:hover{filter:brightness(1.25); background:rgba(255,255,255,.12)}
-  button:active{transform:scale(.96)}
-  /* 选中：更亮的玻璃高亮（非实心色块） */
+  /* 悬停：上浮 1px + 边框染琥珀（与主站 filter-btn / card 悬停一致） */
+  button:hover{transform:translateY(-1px); border-color:color-mix(in srgb, var(--accent) 58%, transparent); background:var(--panel)}
+  button:active{transform:translateY(0)}
+  /* 选中：琥珀染字 + 琥珀浅底（主站 is-active 同款） */
   button.on{
-    background:rgba(255,255,255,.22);
-    border-color:rgba(255,255,255,.5);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 0 12px rgba(255,255,255,.15);
-    color:#fff; font-weight:700;
+    color:var(--accent);
+    background:color-mix(in srgb, var(--accent) 10%, transparent);
+    border-color:color-mix(in srgb, var(--accent) 58%, transparent);
+    font-weight:700;
   }
-  /* 买入/卖出：半透明红/绿玻璃质感，尺寸略大 */
-  #btnBuy{min-height:40px; border-radius:14px; background:rgba(255,92,92,.16); border-color:rgba(255,92,92,.45); color:#ffb3b3}
-  #btnBuy:hover{background:rgba(255,92,92,.26)}
-  #btnSell{min-height:40px; border-radius:14px; background:rgba(0,229,161,.14); border-color:rgba(0,229,161,.45); color:#7dffd9}
-  #btnSell:hover{background:rgba(0,229,161,.24)}
+  /* 买入/卖出：涨跌语义色按钮，尺寸略大（颜色走变量，深浅主题各自合适） */
+  #btnBuy{min-height:40px; border-radius:12px; background:var(--up-dim); border-color:color-mix(in srgb, var(--up) 45%, transparent); color:var(--up)}
+  #btnBuy:hover{background:color-mix(in srgb, var(--up) 26%, transparent); border-color:var(--up)}
+  #btnSell{min-height:40px; border-radius:12px; background:var(--down-dim); border-color:color-mix(in srgb, var(--down) 45%, transparent); color:var(--down)}
+  #btnSell:hover{background:color-mix(in srgb, var(--down) 22%, transparent); border-color:var(--down)}
 
   input[type=number]{
     width:84px; font:inherit; color:var(--text);
-    background:rgba(255,255,255,.07);
-    border:1px solid var(--glass-brd);
+    background:var(--panel-2);
+    border:1px solid var(--border);
     border-radius:var(--r-btn); padding:6px 12px;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
     font-variant-numeric:tabular-nums;
   }
-  input[type=number]:focus{outline:none; border-color:rgba(255,255,255,.45)}
+  input[type=number]:focus{outline:none; border-color:var(--accent-2)}
 
-  /* ===== 板块筛选标签（小号玻璃按钮） ===== */
+  /* ===== 板块筛选标签（小号按钮，同主站 filter-btn） ===== */
   .sector-tabs{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
-  .sector-tabs button{font-size:12px; padding:3px 10px; border-radius:9px}
+  .sector-tabs button{font-size:12px; padding:3px 10px}
 
   /* ===== 搜索框 ===== */
   .search{
     width:100%; font:inherit; color:var(--text);
-    background:rgba(255,255,255,.07);
-    border:1px solid var(--glass-brd);
+    background:var(--panel-2);
+    border:1px solid var(--border);
     border-radius:var(--r-btn); padding:7px 14px; margin-bottom:10px;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
   }
   .search::placeholder{color:var(--muted)}
-  .search:focus{outline:none; border-color:rgba(255,255,255,.45)}
+  .search:focus{outline:none; border-color:var(--accent-2)}
 
   /* ===== 主布局 ===== */
   .grid{display:grid; gap:14px; grid-template-columns:1fr}
@@ -1168,7 +1149,7 @@ body {
   /* 股票列表区：固定高度内部滚动，行本身不加 backdrop-filter（保持流畅） */
   .list-wrap{max-height:460px; overflow-y:auto; scrollbar-width:thin}
   .list-wrap::-webkit-scrollbar{width:8px}
-  .list-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18); border-radius:99px}
+  .list-wrap::-webkit-scrollbar-thumb{background:var(--border); border-radius:99px}
 
   .stockrow{
     display:flex; justify-content:space-between; align-items:center; gap:8px;
@@ -1176,12 +1157,12 @@ body {
     border:1px solid transparent;
     transition:background .15s, border-color .15s;
   }
-  .stockrow:hover{background:rgba(255,255,255,.06)}
-  /* 选中行：更亮的玻璃高亮而非纯色块（行本身不加 backdrop-filter，避免掉帧） */
+  .stockrow:hover{background:color-mix(in srgb, var(--accent-2) 8%, transparent)}
+  /* 选中行：冰蓝描边 + 浅底（主站选中色 --accent-2） */
   .stockrow.sel{
-    background:rgba(255,255,255,.13);
-    border-color:rgba(255,255,255,.35);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.3), 0 4px 14px rgba(0,0,0,.25);
+    background:color-mix(in srgb, var(--accent-2) 13%, transparent);
+    border-color:color-mix(in srgb, var(--accent-2) 45%, transparent);
+    box-shadow:0 0 0 1px color-mix(in srgb, var(--accent-2) 20%, transparent);
   }
   .sinfo{min-width:0}
   .sinfo b{font-weight:700}
@@ -1208,8 +1189,8 @@ body {
   /* 持仓表：持仓多时限制高度并内部滚动；表头吸顶用半透明深色，滚动时透出下方内容 */
   .pos-wrap{max-height:280px; overflow-y:auto; scrollbar-width:thin}
   .pos-wrap::-webkit-scrollbar{width:8px}
-  .pos-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18); border-radius:99px}
-  .pos-wrap table thead th{position:sticky; top:0; background:rgba(20,26,43,.55); z-index:1}
+  .pos-wrap::-webkit-scrollbar-thumb{background:var(--border); border-radius:99px}
+  .pos-wrap table thead th{position:sticky; top:0; background:color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:1}
 
   /* ===== 交易面板 ===== */
   .trade{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
@@ -1222,47 +1203,44 @@ body {
   #newsList li{
     padding:8px 10px; margin-bottom:6px; border-radius:var(--r-chip);
     font-size:13px; line-height:1.45;
-    background:rgba(255,255,255,.05);
-    border:1px solid rgba(255,255,255,.1);
+    background:var(--panel-2);
+    border:1px solid var(--border);
   }
   #newsList li .ntick{color:var(--muted); font-size:11px; margin-right:6px; font-variant-numeric:tabular-nums}
-  /* 利好/利空：半透明红绿标签 */
+  /* 利好/利空：半透明红绿标签（边框走涨跌色变量） */
   #newsList li .tag{
     display:inline-block; font-size:11px; font-weight:700;
     padding:1px 8px; border-radius:var(--r-chip); margin-right:6px;
     font-variant-numeric:tabular-nums; vertical-align:1px;
   }
-  #newsList li.good .tag{background:var(--up-dim); color:var(--up); border:1px solid rgba(255,92,92,.4)}
-  #newsList li.bad .tag{background:var(--down-dim); color:var(--down); border:1px solid rgba(0,229,161,.4)}
+  #newsList li.good .tag{background:var(--up-dim); color:var(--up); border:1px solid color-mix(in srgb, var(--up) 40%, transparent)}
+  #newsList li.bad .tag{background:var(--down-dim); color:var(--down); border:1px solid color-mix(in srgb, var(--down) 40%, transparent)}
   .empty{color:var(--muted); font-size:13px; padding:8px 10px}
 
   /* ===== 页脚声明 ===== */
   .footnote{color:var(--muted); font-size:12px; text-align:center; padding:2px 10px 8px}
 
-  /* ===== 提示条（玻璃质感） ===== */
+  /* ===== 提示条（面板色实心，与主台一致） ===== */
   #toast{
     position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(8px);
-    background:rgba(20,26,42,.75);
-    backdrop-filter:blur(20px) saturate(180%);
-    -webkit-backdrop-filter:blur(20px) saturate(180%);
-    border:1px solid var(--glass-brd); color:var(--text);
+    background:var(--panel-2);
+    border:1px solid var(--border); color:var(--text);
     padding:9px 18px; border-radius:var(--r-btn); z-index:50;
     opacity:0; transition:opacity .25s, transform .25s;
-    box-shadow:0 6px 20px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.2);
+    box-shadow:var(--shadow);
     max-width:90vw;
   }
   #toast.show{opacity:1; transform:translateX(-50%)}
-  #toast.err{border-color:rgba(255,92,92,.6)}
-  #toast.ok{border-color:rgba(0,229,161,.6)}
+  #toast.err{border-color:color-mix(in srgb, var(--up) 60%, transparent)}
+  #toast.ok{border-color:color-mix(in srgb, var(--down) 60%, transparent)}
 
   /* ===== 苹果连续曲线：corner-shape:squircle（不支持的浏览器回退为普通 border-radius） ===== */
   @supports (corner-shape: squircle){
     .glass, button, .pill, .search, input[type=number], .stockrow,
-    #newsList li, #toast, .badge, #newsList li .tag{
+    #newsList li, #toast, #newsList li .tag{
       corner-shape:squircle;
     }
-    /* corner-shape 不继承，伪元素要显式写 inherit（跟随同一圆角形状） */
-    .glass::before, .glass::after{corner-shape:inherit}
+    .glass::before{corner-shape:inherit}
   }
 
   /* ===== 响应式：900px 以上双栏，1200px 以上三栏 ===== */
@@ -1279,37 +1257,15 @@ body {
 
   /* ===== 可访问性回退 ===== */
   @media (prefers-reduced-motion: reduce){
-    .bgfx .b{animation:none}
-    .glass::after{display:none}   /* 关闭鼠标跟随高光 */
+    /* 页面已无漂移光斑 / 跟随高光，无需额外处理 */
   }
   @media (prefers-reduced-transparency: reduce){
-    .glass{background:#151c2e}
-    .glass::before{backdrop-filter:none; -webkit-backdrop-filter:none}
-    #toast{background:#151c2e; backdrop-filter:none; -webkit-backdrop-filter:none}
-    #newsList li{background:rgba(255,255,255,.08)}
+    .glass{background:var(--panel)}
+    #toast{background:var(--panel-2)}
   }
-  /* 不支持 backdrop-filter（含 -webkit- 前缀）时回退为不透明深色卡片（由 JS 加 .no-glass 类启用） */
-  html.no-glass .glass{background:#151c2e}
-  html.no-glass .glass::before{backdrop-filter:none; -webkit-backdrop-filter:none}
-  html.no-glass #toast{background:#151c2e; backdrop-filter:none; -webkit-backdrop-filter:none}
 </style>
 </head>
 <body>
-
-<!-- 动态背景层：4 个彩色光斑（蓝、紫、青、橙），固定定位、不拦截鼠标 -->
-<div class="bgfx" aria-hidden="true">
-  <div class="b b1"></div><div class="b b2"></div>
-  <div class="b b3"></div><div class="b b4"></div>
-</div>
-
-<!-- 隐藏的 SVG 折射滤镜（渐进增强：JS 检测浏览器能否在 backdrop-filter 中引用
-     SVG filter，通过才加 html.refr；仅作用于图表卡片【背景层】，不扭曲卡片内容） -->
-<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
-  <filter id="refract" x="-5%" y="-5%" width="110%" height="110%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="2" seed="7" result="noise"/>
-    <feDisplacementMap in="SourceGraphic" in2="noise" scale="5"/>
-  </filter>
-</svg>
 
 <div class="wrap">
 
@@ -1323,7 +1279,7 @@ body {
     </div>
   </div>
 
-  <!-- 资产总览：数字卡片用普通 blur 玻璃背景层，保证数字清晰 -->
+  <!-- 资产总览：面板色数字卡片 -->
   <div class="stats">
     <div class="glass stat"><div class="lbl">现金</div><div class="val" id="statCash">-</div></div>
     <div class="glass stat"><div class="lbl">持仓市值</div><div class="val" id="statMv">-</div></div>
@@ -1854,7 +1810,7 @@ function animDur(){ return 400; }
 /* 行闪烁：背景染涨跌色渐隐 + 价格文字 Y 位移/scale 回到原样（结束帧留空 → 选中行高亮不被覆盖） */
 function flashRow(row, up, alpha, dur){
   if (reducedMotion || !WAAPI || !row.animate) return;
-  var col = up ? "rgba(255,92,92," + alpha + ")" : "rgba(0,229,161," + alpha + ")";
+  var col = up ? hexA(UP, alpha) : hexA(DN, alpha); // 涨跌色半透明（主题感知）
   row.animate([{ "background-color": col }, {}], { duration: dur, easing: EASE });
   var pe = row.querySelector(".p");
   if (pe && pe.animate){
@@ -1903,9 +1859,9 @@ function animateStat(d, el){
     writeStat(el, d, d.target);
     return;
   }
-  // 颜色闪一下涨跌色再回原色（结束帧留空 → 回到 CSS class 颜色）
+  // 颜色闪一下涨跌色再回原色（结束帧留空 → 回到 CSS class 颜色；UP/DN 为缓存的主题色）
   if (WAAPI && el.animate){
-    var col = d.target > from ? (cssVar("--up") || "#ff5c5c") : (cssVar("--down") || "#00e5a1");
+    var col = d.target > from ? UP : DN;
     el.animate([{ color: col }, {}], { duration: 600, easing: EASE });
   }
   var DUR = 300, t0 = performance.now(), key = d.key;
@@ -1944,13 +1900,27 @@ function cssVar(name){
   var v = getComputedStyle(document.documentElement).getPropertyValue(name);
   return v.trim() || "";
 }
+/* 涨跌色半透明（rgba 字符串）：从 hex 色变量 + 指定透明度生成，深浅主题各自合适 */
+function hexA(hex, a){
+  var h = String(hex || "").trim().replace(/^#/, "");
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  if (h.length !== 6) return "rgba(147,161,191," + a + ")";
+  var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+}
 
-/* 图表颜色缓存：初始化时读一次 CSS 变量，drawChart 每帧直接用，不再调 getComputedStyle */
+/* 图表颜色缓存：初始化时读一次 CSS 变量，drawChart 每帧直接用，不再调 getComputedStyle。
+   涨跌色取色板变量（深浅主题自动切换），图表网格/标签/取值小片走 --chart-* 变量 */
+var UP = cssVar("--up") || "#f4655f", DN = cssVar("--down") || "#3fd0a4";
 var COLORS = {
-  up:   cssVar("--up")   || "#ff5c5c",
-  down: cssVar("--down") || "#00e5a1",
-  gold: cssVar("--gold") || "#ffd968",
-  muted:cssVar("--muted")|| "#93a1bf"
+  up:   UP,
+  down: DN,
+  gold: cssVar("--accent") || "#e6a84c",
+  muted:cssVar("--text-dim") || "#91a0ad",
+  grid: cssVar("--chart-grid") || "rgba(153,183,197,.16)",
+  label: cssVar("--chart-label") || "rgba(232,237,240,.75)",
+  chip: cssVar("--chart-chip") || "rgba(17,26,35,.88)",
+  chipText: cssVar("--chart-chip-text") || "#fff"
 };
 
 /* 末端呼吸循环：手动推进模式下没有自动 tick 定时器，行情静止时末端点改为
@@ -1980,11 +1950,11 @@ function drawChart(now){
     cv.height = Math.round(H * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);   // 透明背景，让玻璃质感透出
+  ctx.clearRect(0, 0, W, H);   // 透明背景，面板底色透出
 
   var sel = state.ui.sel, mode = state.ui.mode;
   var colUp = COLORS.up, colDn = COLORS.down, colGold = COLORS.gold; // 颜色在 drawChart 外缓存，避免每帧 getComputedStyle
-  var colGrid = "rgba(255,255,255,.16)";        // 网格/轴线：低透明度白线
+  var colGrid = COLORS.grid;   // 网格/轴线：冰蓝细线（--chart-grid，深浅主题各自合适）
 
   // K 线模式把正在合成中的蜡烛（state.kBar）也画出来，保证从第一秒起图表不空白；
   // 总量（含合成中）截断为最后 K_KEEP 根：最老一根不会探进左侧价格标签区
@@ -2034,10 +2004,10 @@ function drawChart(now){
     return px + pw - (n - 1 - i2) * kSlot - kSlot / 2; // 第 i2 根距右端 (n-1-i2) 个槽位
   }
 
-  // 网格（低透明度白线）
+  // 网格（冰蓝细线，与主站 28px 网格同色系）
   ctx.lineWidth = 1;
   ctx.strokeStyle = colGrid;
-  ctx.fillStyle = "rgba(230,236,255,.75)";
+  ctx.fillStyle = COLORS.label;
   ctx.font = "11px 'Microsoft YaHei', sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
@@ -2072,7 +2042,7 @@ function drawChart(now){
 
     // 当前价贯穿虚线 + 右侧价格标签（涨红跌绿）
     var dirUp = n > 1 ? (lastP >= show[n - 2]) : true;
-    var lineCol = dirUp ? "rgba(255,92,92,.5)" : "rgba(0,229,161,.5)";
+    var lineCol = dirUp ? hexA(UP, .5) : hexA(DN, .5);
     ctx.strokeStyle = lineCol;
     ctx.lineWidth = 1;
     ctx.setLineDash([5, 4]);
@@ -2100,7 +2070,7 @@ function drawChart(now){
       var rr = 4 + 2.5 * wave;
       var aa = 0.18 + 0.25 * wave;
       ctx.beginPath();
-      ctx.strokeStyle = dirUp ? "rgba(255,92,92," + aa.toFixed(3) + ")" : "rgba(0,229,161," + aa.toFixed(3) + ")";
+      ctx.strokeStyle = dirUp ? hexA(UP, aa.toFixed(3)) : hexA(DN, aa.toFixed(3));
       ctx.lineWidth = 1.5;
       ctx.arc(lastX, lastY, rr, 0, Math.PI * 2);
       ctx.stroke();
@@ -2144,7 +2114,7 @@ function drawChart(now){
     idx = Math.max(0, Math.min(n - 1, idx));
     var hx = xAt(idx), hv = mode === "line" ? show[idx] : show[idx].c;
     var hy = yPos(hv);
-    ctx.strokeStyle = "rgba(255,255,255,.55)";
+    ctx.strokeStyle = COLORS.label; // 十字线：主题感知（深浅色各自合适）
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
@@ -2165,7 +2135,7 @@ function drawChart(now){
     if (tx + tw > px + pw) tx = hx - tw - 8;
     var ty = hy - 22;
     if (ty < py) ty = py + 4;
-    ctx.fillStyle = "rgba(10,14,26,.85)";
+    ctx.fillStyle = COLORS.chip; // 取值小片：面板色底（深浅主题各自合适）
     ctx.fillRect(tx, ty, tw, 20);
     ctx.fillStyle = colGold;
     ctx.textAlign = "left";
@@ -2363,9 +2333,9 @@ function updateUI(){
     state._fillFlashApplied = ff.seq;
     var prow = body.querySelector("[data-code='" + ff.code + "']");
     if (prow && prow.animate){
-      // 买入闪涨色（红），卖出闪跌色（绿）
+      // 买入闪涨色，卖出闪跌色（主题感知的涨跌色）
       prow.animate(
-        [{ "background-color": ff.dir === "buy" ? "rgba(255,92,92,.25)" : "rgba(0,229,161,.25)" }, {}],
+        [{ "background-color": ff.dir === "buy" ? hexA(UP, .25) : hexA(DN, .25) }, {}],
         { duration: 1000, easing: EASE }
       );
     }
@@ -2392,66 +2362,6 @@ function tickOnce(){
   doTick();
   updateUI();
   updateNextTickLabel();
-}
-
-/* ---------- 玻璃效果：磨砂支持检测（含 -webkit- 前缀，避免旧版 Safari 误判）
-        + 折射渐进增强 + 鼠标跟随高光 ---------- */
-function setupGlassFx(){
-  var root = document.documentElement;
-  // 1) backdrop-filter / -webkit-backdrop-filter 都不支持 → 不透明深色卡片回退
-  var bfOk = false;
-  try {
-    bfOk = CSS.supports("backdrop-filter", "blur(20px)") ||
-           CSS.supports("-webkit-backdrop-filter", "blur(20px)");
-  } catch (e) { bfOk = false; }
-  if (!bfOk){
-    root.classList.add("no-glass");
-    return;
-  }
-  // 2) 折射渐进增强：须同时满足 ① CSS.supports 检测通过（backdrop-filter 可引用 SVG filter）
-  //    ② Chromium 内核（userAgentData.brands 含 "Chromium"；无该 API 的浏览器一律不启用），
-  //    支持则加 html.refr，仅图表卡片【背景层】叠加 url(#refract)（位于文字之下，
-  //    只扭曲页面背景，不扭曲卡片内容）。不支持（Safari / Firefox）则不加，
-  //    其余玻璃效果（blur + 高光渐变）照常，界面不受影响。
-  var refrOk = false;
-  try {
-    refrOk = CSS.supports("backdrop-filter", "url(#refract)");
-    if (refrOk){
-      // 必须同时是 Chromium 内核：userAgentData.brands 含 "Chromium"；
-      // 没有该 API 的浏览器（旧版 Chrome / 其他内核）一律不启用折射
-      var isChromium = false;
-      if (navigator.userAgentData && Array.isArray(navigator.userAgentData.brands)){
-        isChromium = navigator.userAgentData.brands.some(function(b){
-          return b && String(b.brand).toLowerCase().indexOf("chromium") >= 0;
-        });
-      }
-      refrOk = isChromium;
-    }
-  } catch (e) { refrOk = false; }
-  if (refrOk) root.classList.add("refr");
-  // prefers-reduced-motion / reduced-transparency 由 CSS 媒体查询处理
-
-  // 3) 鼠标跟随径向高光：mousemove 只记录坐标，requestAnimationFrame 节流写 CSS 变量
-  var glassEls = Array.prototype.slice.call(document.querySelectorAll(".glass"));
-  var px = 0, py = 0, rafId = 0;
-  document.addEventListener("mousemove", function(e){
-    px = e.clientX; py = e.clientY;
-    if (!rafId){
-      rafId = requestAnimationFrame(function(){
-        rafId = 0;
-        for (var i = 0; i < glassEls.length; i++){
-          var el = glassEls[i];
-          var r = el.getBoundingClientRect();
-          var inside = px >= r.left && px <= r.right && py >= r.top && py <= r.bottom;
-          el.style.setProperty("--glow", inside ? "1" : "0");
-          if (inside){
-            el.style.setProperty("--mx", ((px - r.left) / Math.max(1, r.width) * 100).toFixed(1) + "%");
-            el.style.setProperty("--my", ((py - r.top) / Math.max(1, r.height) * 100).toFixed(1) + "%");
-          }
-        }
-      });
-    }
-  });
 }
 
 /* ---------- reduced-motion：matchMedia 判断并监听变化 ---------- */
@@ -2505,7 +2415,6 @@ function resetAll(){
   $("chartTitle").textContent = "BANK 稳健银行";
   $("btnLine").classList.add("on");
   $("btnK").classList.remove("on");
-  $("chartTitle").textContent = "BANK 稳健银行";
   buildSectorTabs();  // 按 state.ui.filter 重置标签高亮为"全部"
   renderStockList();
   saveState();
@@ -2532,7 +2441,6 @@ function init(){
 
 setupReducedMotion();
 setupCanvas();
-setupGlassFx();
 init();
 
 /* 页面隐藏时立即保存一次（与每 5 tick 的周期保存互补）；行情手动推进，后台无循环可停 */
@@ -2908,6 +2816,17 @@ $("stockSearch").addEventListener("input", function(){
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v1.6',
+    date: '2026-12-06 11:28',
+    notes: [
+      '股票模拟器美术风格对齐主站「深夜工作台」：色板换成石墨蓝面板 + 琥珀操作色 + 冰蓝状态色（跟主站 :root 同一套变量），圆角收敛到 14/9/7px 小圆角体系，字体改回 system-ui 栈',
+      '背景从四色漂移光斑换成主站同款 28px 细网格 + 冰蓝/琥珀低透明度光晕；卡片从磨砂玻璃（blur + 折射 + 鼠标跟随高光）改为实心面板 + 描边 + 内侧 7px 细刻线（与主页档案卡同款）',
+      '按钮/输入/筛选标签对齐主站控件：实心面板色 + 琥珀悬停描边，选中态改琥珀染字；「前进一根」主按钮改琥珀语义色；买卖按钮涨跌色低饱和化',
+      'Canvas 图表走主题感知配色：涨跌色从 CSS 变量读（含 hex→rgba 透明度换算），网格/标签/十字线/取值小片随深浅主题自动翻转；系统浅色偏好时整站自动切浅色工作台色板',
+      '顶栏 h1 上方加「No.02 · stock」琥珀编号 kicker（呼应运行页状态条）；删除 setupGlassFx / 折射 SVG / 光斑 DOM 等玻璃专属代码',
+    ],
+  },
   {
     version: 'v1.5',
     date: '2026-12-06 11:05',
