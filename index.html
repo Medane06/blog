@@ -754,7 +754,7 @@ body {
 
   // 把脏写入立即同步发给主站（主站写回真实 localStorage）。
   // 【存档修复】不做 300ms 批量了：每次写入【当场】postMessage。
-  // 项目存档频率低（IP 检查员约 10 分钟一次、股票模拟器每几秒一次），
+  // 项目存档频率低（IP 检查员约 10 分钟一次、股票模拟器每个 tick 手动推进一次），
   // 消息体很小，即时上报对性能无感；换来的是——setItem 返回的那一刻
   // 写入就已经在去主站的路上了，之后无论 Esc 离开 / 关页 / iframe 被
   // 移除，主站都处理得及，不存在"存档写了一半没上报就没了"的窗口。
@@ -1085,6 +1085,19 @@ body {
     border:1px solid rgba(255,255,255,.2);
   }
 
+  /* 手动行情控制条：主按钮「前进一根」金色强调 + tick 读数 */
+  .nextbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+  #btnNext{
+    min-height:40px; padding:8px 22px; font-weight:700; border-radius:14px;
+    background:rgba(255,217,104,.14); border-color:rgba(255,217,104,.5); color:#ffe9a8;
+    letter-spacing:.02em;
+  }
+  #btnNext:hover{filter:none; background:rgba(255,217,104,.24)}
+  #btnNext:active{transform:scale(.96)}
+  .next-tick{font-size:12px; min-width:76px; text-align:center;
+    padding:2px 10px; border-radius:var(--r-chip); background:rgba(255,255,255,.05);
+    border:1px solid var(--glass-brd); font-variant-numeric:tabular-nums}
+
   .stats{display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
   .stat{padding:10px 14px}
   .stat .lbl{color:var(--muted); font-size:12px}
@@ -1303,14 +1316,9 @@ body {
   <!-- 顶栏：标题 + 控制 -->
   <div class="glass card topbar">
     <h1>股票模拟器</h1>
-    <span id="pausedBadge" class="badge" hidden>已暂停</span>
+    <span class="muted" style="font-size:12px">手动模式：点下方「前进一根」推进行情</span>
     <div class="spacer"></div>
     <div class="ctl">
-      <button id="btnPause">暂停</button>
-      <span class="muted" style="font-size:12px">速度</span>
-      <button id="spd1" class="on">1×</button>
-      <button id="spd2">2×</button>
-      <button id="spd5">5×</button>
       <button id="btnReset">重新开始</button>
     </div>
   </div>
@@ -1321,6 +1329,14 @@ body {
     <div class="glass stat"><div class="lbl">持仓市值</div><div class="val" id="statMv">-</div></div>
     <div class="glass stat"><div class="lbl">总资产</div><div class="val" id="statTotal">-</div></div>
     <div class="glass stat"><div class="lbl">总盈亏</div><div class="val" id="statPnl">-</div></div>
+  </div>
+
+  <!-- 手动行情控制：取消自动前进，点「前进一根」推进一个 tick；随时可交易 -->
+  <div class="glass card nextbar">
+    <button id="btnNext">▶ 前进一根</button>
+    <span class="muted next-tick tabnums" id="nextTick">第 0 tick</span>
+    <div class="spacer"></div>
+    <span class="muted" style="font-size:12px">行情不会自动推进：看完走势与新闻，点按钮进一格；买卖随时可做</span>
   </div>
 
   <div class="grid">
@@ -1463,7 +1479,6 @@ var EVENT_MIN   = 15, EVENT_MAX = 30; // 事件间隔（tick 数）
 var INIT_CAPITAL = 100000; // 美元
 var LS_KEY      = "stock-sim-v1";
 var SAVE_VERSION = 2;      // 存档版本号：v1（4 只股票）存档读取时直接丢弃
-var BASE_MS     = 1000;   // 1 倍速：每 1 秒一个 tick
 
 /* 事件库：全部为虚构模拟事件（模板写法，{name} 占位，触发时替换）。
    target 取值：
@@ -1539,8 +1554,6 @@ var _initK = makeKState();
 var state = {
   tick: 0,
   nextEvent: 20,
-  speed: 1,
-  paused: false,
   cash: INIT_CAPITAL,
   positions: {},          // { CODE: { shares, avgCost } }
   prices: makePrices(),   // { CODE: [最近 200 个 tick 价格] }
@@ -1714,7 +1727,8 @@ function appendKline(code, price){
 function doTick(){
   state.tick++;
   // 全部 26 只股票每个 tick 都更新价格与 K 线合成；
-  // 界面只重绘当前可见列表行和选中股票的图表（updateUI 内完成），每秒刷新不卡
+  // 界面只重绘当前可见列表行和选中股票的图表（updateUI 内完成）；
+  // 手动推进模式下点一次「前进一根」执行一次，不会自动定时刷新
   for (var i = 0; i < STOCK_DATA.length; i++){
     var code = STOCK_DATA[i].code;
     updatePrice(code);
@@ -1835,9 +1849,8 @@ var reducedMotion = false;
 var WAAPI = (function(){
   try { return !!document.createElement("div").animate; } catch (e) { return false; }
 })();
-function animDur(){ // tick 动画时长 = min(700ms, 当前 tick 间隔 × 0.8)，最短 150ms（5 倍速下不堆积）
-  return Math.max(150, Math.min(700, (BASE_MS / state.speed) * 0.8));
-}
+/* 行闪烁时长：手动推进模式下每格之间间隔不定，固定 400ms 观感最稳 */
+function animDur(){ return 400; }
 /* 行闪烁：背景染涨跌色渐隐 + 价格文字 Y 位移/scale 回到原样（结束帧留空 → 选中行高亮不被覆盖） */
 function flashRow(row, up, alpha, dur){
   if (reducedMotion || !WAAPI || !row.animate) return;
@@ -1885,7 +1898,7 @@ function animateStat(d, el){
     return;
   }
   if (statRafId[d.key]){ cancelAnimationFrame(statRafId[d.key]); }
-  if (reducedMotion || state.paused || !("requestAnimationFrame" in window)){
+  if (reducedMotion || !("requestAnimationFrame" in window)){
     statDisp[d.key] = d.target;
     writeStat(el, d, d.target);
     return;
@@ -1940,15 +1953,18 @@ var COLORS = {
   muted:cssVar("--muted")|| "#93a1bf"
 };
 
-/* 末端脉冲循环：页面隐藏 / 暂停 / reduced-motion / K 线模式下停止（K 线无光圈，rAF 空转无意义） */
+/* 末端呼吸循环：手动推进模式下没有自动 tick 定时器，行情静止时末端点改为
+   缓慢呼吸（半径 3→4.5→3、周期 2s），提示「点前进一根会推进一格」；
+   reduced-motion / 页面隐藏 / K 线模式（无末端点）下不循环，直接静态绘制 */
+var pulseRaf = 0;
 function pulseLoop(now){
   pulseRaf = 0;
-  if (reducedMotion || state.paused || document.hidden || state.ui.mode === "k") return;
+  if (reducedMotion || document.hidden || state.ui.mode === "k") return;
   drawChart(now);
   pulseRaf = requestAnimationFrame(pulseLoop);
 }
 function startPulse(){
-  if (pulseRaf || reducedMotion || state.paused || document.hidden || state.ui.mode === "k") return;
+  if (pulseRaf || reducedMotion || document.hidden || state.ui.mode === "k") return;
   pulseRaf = requestAnimationFrame(pulseLoop);
 }
 function stopPulse(){
@@ -2073,13 +2089,16 @@ function drawChart(now){
     ctx.textAlign = "center";
     ctx.fillText(label, px + pw - 2 - lw / 2, ly2 + 9);
 
-    // 末端扩散光圈（rAF 驱动：半径 4 → 14px，透明度 .5 → 0，周期 1.2s）
-    var pulseOn = !reducedMotion && !state.paused && !document.hidden;
+    // 末端呼吸光圈（rAF 驱动：半径 4→6.5→4、透明度 0.18→0.43→0.18，周期 2s）。
+    // 手动推进模式下行情静止，缓慢呼吸代替原先随 tick 跳动的扩散光圈；
+    // reduced-motion / 页面隐藏时跳过（静态图只有末端实心点）
+    var pulseOn = !reducedMotion && !document.hidden;
     if (pulseOn){
       var t = (now == null) ? performance.now() : now;
-      var ph2 = (t % 1200) / 1200;
-      var rr = 4 + 10 * ph2;
-      var aa = 0.5 * (1 - ph2);
+      var ph2 = ((t % 2000) / 2000) * Math.PI * 2;
+      var wave = (1 - Math.cos(ph2)) / 2; // 0 → 1 → 0
+      var rr = 4 + 2.5 * wave;
+      var aa = 0.18 + 0.25 * wave;
       ctx.beginPath();
       ctx.strokeStyle = dirUp ? "rgba(255,92,92," + aa.toFixed(3) + ")" : "rgba(0,229,161," + aa.toFixed(3) + ")";
       ctx.lineWidth = 1.5;
@@ -2367,20 +2386,12 @@ function updateUI(){
   drawChart(performance.now()); // 只重绘选中股票的图表
 }
 
-/* ---------- 主循环 ---------- */
-var _intervalId = null;
-function startInterval(){
-  if (state.paused) return;
-  stopInterval();
-  var ms = BASE_MS / state.speed;
-  _intervalId = setInterval(tickOnce, ms);
-}
-function stopInterval(){
-  if (_intervalId != null){ clearInterval(_intervalId); _intervalId = null; }
-}
+/* ---------- 手动行情推进：不设自动定时器，点「前进一根」才执行一个 tick。
+     doTick / updateUI 本身不变；事件定时器仍按 tick 数计（每 15~30 tick 来一条新闻） ---------- */
 function tickOnce(){
   doTick();
   updateUI();
+  updateNextTickLabel();
 }
 
 /* ---------- 玻璃效果：磨砂支持检测（含 -webkit- 前缀，避免旧版 Safari 误判）
@@ -2459,35 +2470,16 @@ function setupReducedMotion(){
   } catch (e) { /* 忽略 */ }
 }
 
-/* ---------- 控制按钮 ---------- */
-function setSpeed(sp){
-  state.speed = sp;
-  for (var i = 0; i < 3; i++){
-    var b = $("spd" + (i === 0 ? 1 : i === 1 ? 2 : 5));
-    b.classList.toggle("on", [1,2,5][i] === sp);
-  }
-  if (!state.paused) startInterval();
-}
-function togglePause(){
-  state.paused = !state.paused;
-  if (state.paused){
-    stopInterval();
-    stopPulse(); // 暂停时停止末端脉冲
-    drawChart(performance.now()); // 重绘一次：去掉末端光圈（K 线模式无光圈，无影响）
-  } else {
-    startInterval();
-    startPulse();
-  }
-  $("btnPause").textContent = state.paused ? "继续" : "暂停";
-  $("pausedBadge").hidden = !state.paused;
+/* ---------- 控制：手动推进与重置 ---------- */
+/* 更新控制条上的 tick 读数（第 N tick） */
+function updateNextTickLabel(){
+  var el = $("nextTick");
+  if (el) el.textContent = "第 " + state.tick + " tick";
 }
 function resetAll(){
-  stopInterval();
   try { localStorage.removeItem(LS_KEY); } catch (e) {}
   state.tick = 0;
   state.nextEvent = 20;
-  state.speed = 1;
-  state.paused = false;
   state.cash = INIT_CAPITAL;
   state.positions = {};
   state.prices = makePrices();   // 全部 26 只股票价格重置
@@ -2513,14 +2505,12 @@ function resetAll(){
   $("chartTitle").textContent = "BANK 稳健银行";
   $("btnLine").classList.add("on");
   $("btnK").classList.remove("on");
-  for (var i = 0; i < 3; i++) $("spd" + [1,2,5][i]).classList.toggle("on", [1,2,5][i] === 1);
-  $("btnPause").textContent = "暂停";
-  $("pausedBadge").hidden = true;
+  $("chartTitle").textContent = "BANK 稳健银行";
   buildSectorTabs();  // 按 state.ui.filter 重置标签高亮为"全部"
   renderStockList();
   saveState();
   updateUI();
-  startInterval();
+  updateNextTickLabel();
   startPulse();
   toast("已重置为初始状态（现金 " + fmtCash(INIT_CAPITAL) + "）", "ok");
 }
@@ -2535,7 +2525,7 @@ function init(){
   $("chartTitle").textContent = stock(sel).code + " " + stock(sel).name;
   $("qty").value = String(state.ui.qty);
   updateUI();
-  startInterval();
+  updateNextTickLabel();
   startPulse();
   saveState();
 }
@@ -2545,10 +2535,9 @@ setupCanvas();
 setupGlassFx();
 init();
 
-/* 页面隐藏时停止脉冲 rAF（后台不空转），并立即保存一次（与每 5 tick 的周期保存互补） */
+/* 页面隐藏时立即保存一次（与每 5 tick 的周期保存互补）；行情手动推进，后台无循环可停 */
 document.addEventListener("visibilitychange", function(){
-  if (document.hidden){ stopPulse(); saveState(); }
-  else startPulse();
+  if (document.hidden) saveState();
 });
 
 /* 关闭窗口/刷新前再保存一次，确保最新状态不丢 */
@@ -2559,20 +2548,20 @@ $("btnLine").addEventListener("click", function(){
   state.ui.mode = "line";
   $("btnLine").classList.add("on");
   $("btnK").classList.remove("on");
-  startPulse(); // 切回走势图：恢复末端光圈
+  startPulse(); // 切回走势图：恢复末端呼吸圈
   drawChart(performance.now());
 });
 $("btnK").addEventListener("click", function(){
   state.ui.mode = "k";
   $("btnK").classList.add("on");
   $("btnLine").classList.remove("on");
-  stopPulse();  // K 线模式无光圈：停止脉冲 rAF 循环
+  stopPulse();  // K 线模式无末端点：停止 rAF 循环
   drawChart(performance.now());
 });
-$("spd1").addEventListener("click", function(){ setSpeed(1); });
-$("spd2").addEventListener("click", function(){ setSpeed(2); });
-$("spd5").addEventListener("click", function(){ setSpeed(5); });
-$("btnPause").addEventListener("click", togglePause);
+/* 手动推进：点「前进一根」走一个 tick（价格 + K 线合成 + 事件判定 + 界面刷新） */
+$("btnNext").addEventListener("click", function(){
+  tickOnce();
+});
 $("btnReset").addEventListener("click", resetAll);
 $("btnBuy").addEventListener("click", doBuy);
 $("btnSell").addEventListener("click", doSell);
@@ -2920,6 +2909,15 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v1.5',
+    date: '2026-12-06 11:05',
+    notes: [
+      '股票模拟器改为手动推行情：取消自动前进 / 暂停 / 1×2×5× 倍速，新增控制条「▶ 前进一根」——点一次推进一个 tick（价格、K 线合成、事件判定同步刷新），旁边带 tick 读数；买卖随时可做，重置后归零从第 0 tick 开始',
+      '走势末端光圈的"扩散脉冲"改为缓慢"呼吸"（2s 周期），行情静止时也提示下一步可推进；减少动态效果 / K 线模式下仍保持静态',
+      '注册表简介与玩法文案同步更新（取消"暂停或倍速"描述）',
+    ],
+  },
+  {
     version: 'v1.4',
     date: '2026-12-05 20:40',
     notes: [
@@ -3125,9 +3123,9 @@ const PROJECTS = [
     category: '游戏',
     emoji: '📈',
     cover: 'linear-gradient(135deg, #0b132b 0%, #1d2a52 55%, #00e5a1 100%)',
-    summary: '10 万美元起步，在 26 只模拟股票里低买高卖，随机事件与新闻随时来袭。',
-    description: '一款实时行情模拟交易游戏：内置 26 只分板块（科技 / 医药 / 能源 / 金融等）的模拟股票，价格由程序随机游走生成，并叠加虚构的个股与板块级新闻事件（财报、利好、利空……），分时图与 K 线图实时刷新。初始资金 10 万美元，可随时买卖持仓、切换图表、暂停或加速行情，并随时重新开始。价格纯属模拟，仅供娱乐，不构成投资建议。',
-    howToPlay: '用初始资金买入看好的股票，涨到目标价后卖出获利；盯紧右侧新闻栏，利好利空事件会瞬间冲击个股和板块。可以切换 K 线 / 分时图，暂停或倍速行情，「重新开始」清空持仓从头再来。',
+    summary: '10 万美元起步，在 26 只模拟股票里低买高卖；行情靠手动推一格，随机事件与新闻随时来袭。',
+    description: '一款手动推行的模拟交易游戏：内置 26 只分板块（科技 / 医药 / 能源 / 金融等）的模拟股票，价格由程序随机游走生成，并叠加虚构的个股与板块级新闻事件（财报、利好、利空……）。行情不会自动流动——每次点「前进一根」才推进一步，分时图与 K 线随之刷新；初始资金 10 万美元，可随时买卖持仓、切换图表并重新开始。价格纯属模拟，仅供娱乐，不构成投资建议。',
+    howToPlay: '用初始资金买入看好的股票，涨到目标价后卖出获利；盯紧右侧新闻栏，利好利空事件会瞬间冲击个股和板块。行情不自动推进——每次点「前进一根」前进一格（价格、K 线与事件同步更新），买卖随时可做；可以切换 K 线 / 分时图，「重新开始」清空持仓从头再来。',
     tags: ['Canvas', '模拟经营', '理财'],
     date: '2026-11-29',
   },
