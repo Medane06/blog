@@ -1330,8 +1330,8 @@ body {
         <div class="chart-head">
           <span class="ttl" id="chartTitle">BANK 稳健银行</span>
           <div class="spacer"></div>
-          <button id="btnLine" class="on">走势图</button>
-          <button id="btnK">K线图</button>
+          <button id="btnLine">走势图</button>
+          <button id="btnK" class="on">K线图</button>
         </div>
         <div class="chart-box">
           <canvas id="chart"></canvas>
@@ -1543,7 +1543,7 @@ var state = {
   kBar: _initK.kBar,      // 当前正在合成的 K 线
   kCount: _initK.kCount,  // 当前 K 线已含 tick 数
   news: [],                // 最近 8 条，最新在前
-  ui: { sel: "BANK", mode: "line", qty: 100, filter: "all", search: "" }
+  ui: { sel: "BANK", mode: "k", qty: 100, filter: "all", search: "" }
 };
 
 /* ---------- 通用工具 ---------- */
@@ -2493,22 +2493,28 @@ function resetAll(){
   }
   statDisp = {}; statRafId = {};
   state.ui.sel = "BANK";
-  state.ui.mode = "line";
+  state.ui.mode = "k";
   state.ui.filter = "all";       // 筛选复位后 buildSectorTabs 会按此高亮"全部"
   state.ui.search = "";
   state.ui.qty = 100;
   $("qty").value = "100";
   $("stockSearch").value = "";
   $("chartTitle").textContent = "BANK 稳健银行";
-  $("btnLine").classList.add("on");
-  $("btnK").classList.remove("on");
+  syncModeButtons();            // 复位到默认 K 线：按钮高亮 + 停掉呼吸圈 rAF
   buildSectorTabs();  // 按 state.ui.filter 重置标签高亮为"全部"
   renderStockList();
   saveState();
   updateUI();
   updateNextTickLabel();
-  startPulse();
   toast("已重置为初始状态（现金 " + fmtCash(INIT_CAPITAL) + "）", "ok");
+}
+
+/* 模式按钮高亮与脉冲循环按 state.ui.mode 同步（默认 K 线；存档 / 重置后统一走这里） */
+function syncModeButtons(){
+  var isK = state.ui.mode === "k";
+  $("btnK").classList.toggle("on", isK);
+  $("btnLine").classList.toggle("on", !isK);
+  if (isK) stopPulse(); else startPulse(); // K 线无末端点：停 rAF；走势图恢复呼吸圈
 }
 
 /* ---------- 启动 ---------- */
@@ -2520,6 +2526,8 @@ function init(){
   state.ui.sel = sel;
   $("chartTitle").textContent = stock(sel).code + " " + stock(sel).name;
   $("qty").value = String(state.ui.qty);
+  // 图表模式按钮态与 state 同步（默认 K 线，存档里可能存的是任一种）
+  syncModeButtons();
   updateUI();
   updateNextTickLabel();
   startPulse();
@@ -2918,6 +2926,13 @@ $("btnSellAll").addEventListener("click", function(){
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v1.6.2',
+    date: '2026-12-06 13:10',
+    notes: [
+      '股票模拟器打开默认显示 K 线图（原默认走势图）；「重新开始」也复位到 K 线，图表模式按钮态统一由 syncModeButtons() 与状态同步',
+    ],
+  },
   {
     version: 'v1.6.1',
     date: '2026-12-06 12:43',
