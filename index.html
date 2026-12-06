@@ -1192,11 +1192,31 @@ body {
   .pos-wrap::-webkit-scrollbar-thumb{background:var(--border); border-radius:99px}
   .pos-wrap table thead th{position:sticky; top:0; background:color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:1}
 
+  /* ===== 持仓面板：顶部「全部加仓 / 一键卖出」批量操作 + 行内 加仓/清仓 ===== */
+  .pos-head{display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap}
+  .pos-head h2{margin:0}
+  .mini{
+    font-size:12px; padding:4px 11px; border-radius:var(--r-chip);
+    font-weight:600; letter-spacing:.01em;
+  }
+  .mini.add{background:var(--up-dim); border-color:color-mix(in srgb, var(--up) 40%, transparent); color:var(--up)}
+  .mini.add:hover{background:color-mix(in srgb, var(--up) 24%, transparent); border-color:var(--up)}
+  .mini.sell{background:var(--down-dim); border-color:color-mix(in srgb, var(--down) 40%, transparent); color:var(--down)}
+  .mini.sell:hover{background:color-mix(in srgb, var(--down) 20%, transparent); border-color:var(--down)}
+  .pos-hint{color:var(--muted); font-size:11px; margin-top:8px; line-height:1.5}
+
   /* ===== 交易面板 ===== */
   .trade{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
   .trade .lbl{color:var(--muted)}
   .trade-btns{display:flex; gap:8px}
   .trade .hint{flex-basis:100%; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums}
+
+  /* ===== 行内操作小按钮（持仓表 加仓/清仓，紧凑不抢正文视觉） ===== */
+  .act{display:inline-flex; gap:4px; justify-content:flex-end}
+  .act button{
+    font-size:11px; padding:2px 8px; border-radius:6px; line-height:1.5;
+    min-width:44px;
+  }
 
   /* ===== 新闻栏 ===== */
   #newsList{list-style:none; margin:0; padding:0; max-height:320px; overflow-y:auto}
@@ -1332,15 +1352,21 @@ body {
       </div>
 
       <div class="glass card">
-        <h2>持仓</h2>
+        <div class="pos-head">
+          <h2>持仓</h2>
+          <div class="spacer"></div>
+          <button id="btnAddAll" class="mini add" title="把当前现金平分给全部持仓股，各自买入尽可能多的整股">⊕ 全部加仓</button>
+          <button id="btnSellAll" class="mini sell" title="清掉全部持仓，一键回笼现金">⚡ 一键卖出</button>
+        </div>
         <div class="pos-wrap">
           <table id="posTbl">
             <thead>
-              <tr><th>代码</th><th>所属板块</th><th>股数</th><th>成本</th><th>现价</th><th>浮动盈亏</th></tr>
+              <tr><th>代码</th><th>所属板块</th><th>股数</th><th>成本</th><th>现价</th><th>浮动盈亏</th><th>操作</th></tr>
             </thead>
-            <tbody id="posBody"><tr class="tblhint"><td colspan="6">暂无持仓</td></tr></tbody>
+            <tbody id="posBody"><tr class="tblhint"><td colspan="7">暂无持仓</td></tr></tbody>
           </table>
         </div>
+        <div class="pos-hint">「加仓」按交易面板的股数买入该股 · 「清仓」卖掉该股全部持仓 · 顶栏「全部加仓」把现金平分给所有持仓股</div>
       </div>
     </div>
 
@@ -1761,41 +1787,100 @@ function parseQty(){
 function doBuy(){
   var q = parseQty();
   if (!q){ toast("股数须为 1~10000 的正整数", "err"); return; }
-  var code = state.ui.sel, p = priceOf(code);
-  var cost = p * q;
+  execBuy(state.ui.sel, q);
+}
+function doSell(){
+  var q = parseQty();
+  if (!q){ toast("股数须为 1~10000 的正整数", "err"); return; }
+  execSell(state.ui.sel, q);
+}
+
+/* ---------- 交易执行核心（买入/卖出共用：均价合并、现金取整、成交闪烁、存档）
+   面板按钮走 parseQty 校验后调这里，持仓行内「加仓/清仓」与批量操作也调这里 ---------- */
+function execBuy(code, qty){
+  var p = priceOf(code), cost = p * qty;
   if (cost > num(state.cash) + 1e-9){
-    toast("现金不足：买入 " + code + " " + q + " 股需 " + fmtMoney(cost) + "，当前现金 " + fmtCash(state.cash), "err");
-    return;
+    toast("现金不足：买入 " + code + " " + qty + " 股需 " + fmtMoney(cost) + "，当前现金 " + fmtCash(state.cash), "err");
+    return false;
   }
   var pos = state.positions[code];
   if (pos){
-    pos.avgCost = (pos.avgCost * pos.shares + p * q) / (pos.shares + q);
-    pos.shares += q;
+    pos.avgCost = (pos.avgCost * pos.shares + p * qty) / (pos.shares + qty);
+    pos.shares += qty;
   } else {
-    state.positions[code] = { shares: q, avgCost: p };
+    state.positions[code] = { shares: qty, avgCost: p };
   }
   state.cash = Math.round(num(state.cash - cost) * 100) / 100; // 取整到分
   saveState();
   state._fillFlash = { code: code, dir: "buy", seq: (state._fillFlash ? state._fillFlash.seq : 0) + 1 };
   updateUI();
-  toast("已买入 " + code + " " + q + " 股 @ " + fmtMoney(p), "ok");
+  toast("已买入 " + code + " " + qty + " 股 @ " + fmtMoney(p), "ok");
+  return true;
 }
-function doSell(){
-  var q = parseQty();
-  if (!q){ toast("股数须为 1~10000 的正整数", "err"); return; }
-  var code = state.ui.sel, p = priceOf(code);
+function execSell(code, qty){
   var pos = state.positions[code];
-  if (!pos || pos.shares < q){
+  if (!pos || pos.shares < qty){
     toast(pos ? "持仓不足：持有 " + code + " " + pos.shares + " 股" : "当前未持有 " + code + "，无法卖出", "err");
-    return;
+    return false;
   }
-  pos.shares -= q;
+  var p = priceOf(code);
+  pos.shares -= qty;
   if (pos.shares <= 0) delete state.positions[code];
-  state.cash = Math.round(num(state.cash + p * q) * 100) / 100; // 取整到分
+  state.cash = Math.round(num(state.cash + p * qty) * 100) / 100; // 取整到分
   saveState();
   state._fillFlash = { code: code, dir: "sell", seq: (state._fillFlash ? state._fillFlash.seq : 0) + 1 };
   updateUI();
-  toast("已卖出 " + code + " " + q + " 股 @ " + fmtMoney(p), "ok");
+  toast("已卖出 " + code + " " + qty + " 股 @ " + fmtMoney(p), "ok");
+  return true;
+}
+/* 持仓行内「加仓」：按交易面板当前股数买入该股（股数输入为空/0 时提示去面板设置） */
+function addPosition(code){
+  var q = state.ui.qty;
+  if (!(q > 0)){ toast("请先在交易面板设置股数（当前为 0 / 空）", "err"); return; }
+  execBuy(code, q);
+}
+/* 持仓行内「清仓」：卖出该股全部持仓 */
+function sellPosition(code){
+  var pos = state.positions[code];
+  if (!pos || pos.shares <= 0) return;
+  execSell(code, pos.shares);
+}
+/* 批量「全部加仓」：现金平分给全部持仓股，各自买入尽可能多的整股（max(1, cash/股数/价)）。
+   没有持仓则提示；个别股票现金不够买 1 股就跳过，最后统一汇总结果 */
+function addAllPositions(){
+  var pos = state.positions;
+  var codes = [];
+  for (var c in pos){ if (pos.hasOwnProperty(c)) codes.push(c); }
+  if (!codes.length){ toast("暂无持仓，无法全部加仓（先用交易面板买入一些）", "err"); return; }
+  var per = num(state.cash) / codes.length; // 现金平分给每只持仓股
+  var n = 0, total = 0;
+  for (var i = 0; i < codes.length; i++){
+    var code = codes[i], p = priceOf(code);
+    var q = Math.min(10000, Math.floor(per / p)); // 最多 1 万股；现金不够 1 股就跳过
+    if (q < 1) continue;
+    if (execBuy(code, q)){
+      n++; total += q;
+      // 剩余现金再平分给还没处理的股票，保证尽量花满
+      per = num(state.cash) / Math.max(1, codes.length - i - 1);
+    }
+  }
+  if (n > 0) toast("全部加仓完成：" + n + " 只 × 合计 " + total + " 股", "ok");
+  else toast("现金不足：没有股票能加仓 1 股", "err");
+}
+/* 批量「一键卖出」：清掉全部持仓，回笼现金 */
+function sellAllPositions(){
+  var pos = state.positions;
+  var codes = [];
+  for (var c in pos){ if (pos.hasOwnProperty(c)) codes.push(c); }
+  if (!codes.length){ toast("暂无持仓，没有可卖出的", "err"); return; }
+  var sold = 0, qty = 0;
+  for (var i = 0; i < codes.length; i++){
+    var p2 = state.positions[codes[i]];
+    if (p2 && p2.shares > 0){
+      if (execSell(codes[i], p2.shares)){ sold++; qty += p2.shares; }
+    }
+  }
+  if (sold > 0) toast("已一键清仓 " + sold + " 只 / 合计 " + qty + " 股，现金已回笼", "ok");
 }
 
 /* ---------- 动画工具（Web Animations API；只动 background-color / transform / opacity，
@@ -2306,9 +2391,11 @@ function updateUI(){
       rows += "<tr data-code='" + code + "'><td>" + code + "</td><td>" + (s ? SECTOR_NAMES[s.sector] || s.sector : "—") +
               "</td><td>" + pos[code].shares +
               "</td><td>" + fmtMoney(pos[code].avgCost) + "</td><td>" + fmtMoney(pp) +
-              "</td><td class='" + (fpnl >= 0 ? "pos" : "neg") + "'>" + fmtSigned(fpnl) + "</td></tr>";
+              "</td><td class='" + (fpnl >= 0 ? "pos" : "neg") + "'>" + fmtSigned(fpnl) + "</td>" +
+              "<td><span class=\"act\"><button data-action=\"add\" data-code=\"" + code + "\" title=\"按交易面板股数加仓\">加仓</button>" +
+              "<button data-action=\"close\" data-code=\"" + code + "\" title=\"清掉该股票全部持仓\">清仓</button></span></td></tr>";
     }
-    body.innerHTML = rows || '<tr class="tblhint"><td colspan="6">暂无持仓</td></tr>';
+    body.innerHTML = rows || '<tr class="tblhint"><td colspan="7">暂无持仓</td></tr>';
   } else if (posCodes.length > 0){
     // 集合不变：逐行刷新股数 / 现价 / 盈亏 文本与颜色（代码、板块、成本价基本不变，但也一并刷新以防合并均价变化）
     for (i = 0; i < posCodes.length; i++){
@@ -2483,6 +2570,21 @@ $("stockSearch").addEventListener("input", function(){
   state.ui.search = v;
   renderStockList();
   updateUI();
+});
+/* 持仓表行内操作：加仓 / 清仓（事件委托——行会被 updateUI 重建，委托到稳定的 tbody 上） */
+$("posBody").addEventListener("click", function(e){
+  var b = e.target.closest ? e.target.closest("button[data-action]") : null;
+  if (!b || !this.contains(b)) return;
+  var code = b.getAttribute("data-code");
+  if (!code || !state.positions[code]) return;
+  if (b.getAttribute("data-action") === "add") addPosition(code);
+  else if (b.getAttribute("data-action") === "close") sellPosition(code);
+});
+/* 持仓卡片头部：批量「全部加仓 / 一键卖出」 */
+$("btnAddAll").addEventListener("click", addAllPositions);
+$("btnSellAll").addEventListener("click", function(){
+  // 一键卖出 = 全部清仓：先确认有持仓（函数内部会提示），无持仓不执行
+  sellAllPositions();
 });
 
 })();
@@ -2817,6 +2919,13 @@ $("stockSearch").addEventListener("input", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v1.6.1',
+    date: '2026-12-06 12:43',
+    notes: [
+      '股票模拟器持仓面板升级：表格新增「操作」列，每行可单独「加仓」（按交易面板股数买入）或「清仓」（卖出该股全部持仓）；卡片头部新增批量按钮「⊕ 全部加仓」——把当前现金平分给全部持仓股、各买尽可能多的整股，「⚡ 一键卖出」——一次清掉所有持仓回笼现金；买卖核心逻辑收敛为 execBuy / execSell 共用（均价合并、取整、成交闪烁、存档各只做一遍）',
+    ],
+  },
+  {
     version: 'v1.6',
     date: '2026-12-06 11:28',
     notes: [
@@ -3044,7 +3153,7 @@ const PROJECTS = [
     cover: 'linear-gradient(135deg, #0b132b 0%, #1d2a52 55%, #00e5a1 100%)',
     summary: '10 万美元起步，在 26 只模拟股票里低买高卖；行情靠手动推一格，随机事件与新闻随时来袭。',
     description: '一款手动推行的模拟交易游戏：内置 26 只分板块（科技 / 医药 / 能源 / 金融等）的模拟股票，价格由程序随机游走生成，并叠加虚构的个股与板块级新闻事件（财报、利好、利空……）。行情不会自动流动——每次点「前进一根」才推进一步，分时图与 K 线随之刷新；初始资金 10 万美元，可随时买卖持仓、切换图表并重新开始。价格纯属模拟，仅供娱乐，不构成投资建议。',
-    howToPlay: '用初始资金买入看好的股票，涨到目标价后卖出获利；盯紧右侧新闻栏，利好利空事件会瞬间冲击个股和板块。行情不自动推进——每次点「前进一根」前进一格（价格、K 线与事件同步更新），买卖随时可做；可以切换 K 线 / 分时图，「重新开始」清空持仓从头再来。',
+    howToPlay: '用初始资金买入看好的股票，涨到目标价后卖出获利；盯紧右侧新闻栏，利好利空事件会瞬间冲击个股和板块。行情不自动推进——每次点「前进一根」前进一格（价格、K 线与事件同步更新），买卖随时可做；持仓表每行可单独「加仓/清仓」，顶部「全部加仓 / 一键卖出」批量操作；可以切换 K 线 / 分时图，「重新开始」清空持仓从头再来。',
     tags: ['Canvas', '模拟经营', '理财'],
     date: '2026-11-29',
   },
