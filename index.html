@@ -2927,6 +2927,14 @@ $("btnSellAll").addEventListener("click", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v1.6.3',
+    date: '2026-12-13 11:11',
+    notes: [
+      '「每日一语」名句库清理：删除第二批扩充时误留的重复/模板化填充段落（37 条），保留「愿你走出半生，归来仍是少年。」；生成器自带去重（原始 236 条 → 204 条），重新生成 daily_saying.html 并回填 index.html 模板块',
+      'AGENTS.md 与 CLAUDE.md 同步为同一份约定（此前 AGENTS.md 缺 category 字段与 link 外链项目说明，已对齐）；删除一次性补丁脚本 everydaysaying/_patch.js',
+    ],
+  },
+  {
     version: 'v1.6.2',
     date: '2026-12-06 13:10',
     notes: [
