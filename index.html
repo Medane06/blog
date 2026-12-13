@@ -1079,6 +1079,15 @@ body {
   }
   #btnNext:hover{filter:none; background:color-mix(in srgb, var(--accent) 24%, transparent); transform:translateY(-1px)}
   #btnNext:active{transform:translateY(0)}
+  /* 快进按钮：次级语义——同色描边、透明底，视觉权重低于主按钮「前进一根」 */
+  #btnNext10{
+    min-height:40px; padding:8px 16px; font-weight:650; border-radius:12px;
+    background:transparent;
+    border:1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+    color:var(--accent); letter-spacing:.02em;
+  }
+  #btnNext10:hover{filter:none; background:color-mix(in srgb, var(--accent) 10%, transparent); transform:translateY(-1px)}
+  #btnNext10:active{transform:translateY(0)}
   .next-tick{font-size:12px; min-width:76px; text-align:center;
     padding:2px 10px; border-radius:var(--r-chip); background:var(--panel-2);
     border:1px solid var(--border); color:var(--text-dim);
@@ -1292,7 +1301,7 @@ body {
   <!-- 顶栏：标题 + 控制 -->
   <div class="glass card topbar">
     <h1>股票模拟器</h1>
-    <span class="muted" style="font-size:12px">手动模式：点下方「前进一根」推进行情</span>
+    <span class="muted" style="font-size:12px">手动模式：点「前进一根」推进行情，或「前进十根K线」快进</span>
     <div class="spacer"></div>
     <div class="ctl">
       <button id="btnReset">重新开始</button>
@@ -1307,12 +1316,13 @@ body {
     <div class="glass stat"><div class="lbl">总盈亏</div><div class="val" id="statPnl">-</div></div>
   </div>
 
-  <!-- 手动行情控制：取消自动前进，点「前进一根」推进一个 tick；随时可交易 -->
+  <!-- 手动行情控制：取消自动前进，点「前进一根」推进一个 tick，「⏩ 前进十根K线」一次快进 50 tick；随时可交易 -->
   <div class="glass card nextbar">
     <button id="btnNext">▶ 前进一根</button>
+    <button id="btnNext10" title="一次快进 10 根 K 线（每根 5 tick，共 50 tick），事件与新闻同步发生">⏩ 前进十根K线</button>
     <span class="muted next-tick tabnums" id="nextTick">第 0 tick</span>
     <div class="spacer"></div>
-    <span class="muted" style="font-size:12px">行情不会自动推进：看完走势与新闻，点按钮进一格；买卖随时可做</span>
+    <span class="muted" style="font-size:12px">行情不会自动推进：看完走势与新闻，点按钮进一格或快进十根 K 线；买卖随时可做</span>
   </div>
 
   <div class="grid">
@@ -1710,7 +1720,7 @@ function doTick(){
   state.tick++;
   // 全部 26 只股票每个 tick 都更新价格与 K 线合成；
   // 界面只重绘当前可见列表行和选中股票的图表（updateUI 内完成）；
-  // 手动推进模式下点一次「前进一根」执行一次，不会自动定时刷新
+  // 手动推进模式下点一次「前进一根」执行一次、「前进十根K线」连跑 50 次，不会自动定时刷新
   for (var i = 0; i < STOCK_DATA.length; i++){
     var code = STOCK_DATA[i].code;
     updatePrice(code);
@@ -2450,6 +2460,13 @@ function tickOnce(){
   updateUI();
   updateNextTickLabel();
 }
+/* 一次推进 n 个 tick（「⏩ 前进十根K线」= 50 tick，每 5 tick 合成一根 K 线）；
+   事件判定 / 周期保存在循环内照常触发，界面只在最后刷新一次，避免 50 次重绘 */
+function tickTimes(n){
+  for (var i = 0; i < n; i++) doTick();
+  updateUI();
+  updateNextTickLabel();
+}
 
 /* ---------- reduced-motion：matchMedia 判断并监听变化 ---------- */
 function setupReducedMotion(){
@@ -2564,6 +2581,10 @@ $("btnK").addEventListener("click", function(){
 /* 手动推进：点「前进一根」走一个 tick（价格 + K 线合成 + 事件判定 + 界面刷新） */
 $("btnNext").addEventListener("click", function(){
   tickOnce();
+});
+/* 快进十根 K 线：50 个 tick 循环推进，界面刷新一次；事件 / 新闻 / 保存照常随 tick 发生 */
+$("btnNext10").addEventListener("click", function(){
+  tickTimes(K_PER_TICK * 10);
 });
 $("btnReset").addEventListener("click", resetAll);
 $("btnBuy").addEventListener("click", doBuy);
@@ -2927,6 +2948,13 @@ $("btnSellAll").addEventListener("click", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v1.6.4',
+    date: '2026-12-13 11:29',
+    notes: [
+      '股票模拟器新增「⏩ 前进十根K线」快进按钮：一次推进 50 个 tick（每 5 tick 合成一根 K 线，共 10 根），事件 / 新闻 / 周期保存照常随 tick 发生，界面只在最后刷新一次；按钮为次级琥珀描边样式，位于控制条主按钮旁；注册表玩法说明与页内提示同步更新',
+    ],
+  },
+  {
     version: 'v1.6.3',
     date: '2026-12-13 11:11',
     notes: [
@@ -3176,7 +3204,7 @@ const PROJECTS = [
     cover: 'linear-gradient(135deg, #0b132b 0%, #1d2a52 55%, #00e5a1 100%)',
     summary: '10 万美元起步，在 26 只模拟股票里低买高卖；行情靠手动推一格，随机事件与新闻随时来袭。',
     description: '一款手动推行的模拟交易游戏：内置 26 只分板块（科技 / 医药 / 能源 / 金融等）的模拟股票，价格由程序随机游走生成，并叠加虚构的个股与板块级新闻事件（财报、利好、利空……）。行情不会自动流动——每次点「前进一根」才推进一步，分时图与 K 线随之刷新；初始资金 10 万美元，可随时买卖持仓、切换图表并重新开始。价格纯属模拟，仅供娱乐，不构成投资建议。',
-    howToPlay: '用初始资金买入看好的股票，涨到目标价后卖出获利；盯紧右侧新闻栏，利好利空事件会瞬间冲击个股和板块。行情不自动推进——每次点「前进一根」前进一格（价格、K 线与事件同步更新），买卖随时可做；持仓表每行可单独「加仓/清仓」，顶部「全部加仓 / 一键卖出」批量操作；可以切换 K 线 / 分时图，「重新开始」清空持仓从头再来。',
+    howToPlay: '用初始资金买入看好的股票，涨到目标价后卖出获利；盯紧右侧新闻栏，利好利空事件会瞬间冲击个股和板块。行情不自动推进——点「前进一根」前进一格，嫌慢可点「⏩ 前进十根K线」一次快进 10 根 K 线（价格、K 线与事件同步更新），买卖随时可做；持仓表每行可单独「加仓/清仓」，顶部「全部加仓 / 一键卖出」批量操作；可以切换 K 线 / 分时图，「重新开始」清空持仓从头再来。',
     tags: ['Canvas', '模拟经营', '理财'],
     date: '2026-11-29',
   },
