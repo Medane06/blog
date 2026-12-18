@@ -62,8 +62,11 @@
 3. **推送完新版本后必须提醒用户**：到 altare 服务器上 pull 一下仓库才能生效，
    并输出下面这条命令让用户直接复制到服务器执行：
    ```
-   git -C /var/www/blog pull
+   git -C /var/www/blog pull && pkill -f "python3 /var/www/blog/server.py"
    ```
+   （服务器是 proot 容器、没有 systemd；`server.py` 由 `/usr/local/bin/blog-auth-daemon`
+   守护脚本托管——登录 shell 的 `~/.bashrc` 会自动拉起它，杀掉 `server.py` 后 3 秒内自动重启，
+   所以这条命令同时完成拉取代码 + 重启后端。）
 
 ## 以后我发新项目给你时，你要做
 1. 把它整理成"注册表一项 + template 一块"，直接写进 `index.html`（用追加方式，不改动其他代码）。
@@ -73,4 +76,4 @@
 2. 检查该项目代码在 sandbox iframe 里会不会踩坑（localStorage、alert、window.top、剪贴板、外链资源等），有问题告诉我并给出修改建议。
 3. 按上面「更新日志规则」：把改动记进 `CHANGELOG`，然后**询问是否推送到 GitHub 新版本**。
 4. 除非我明确要求，**不要重写整个文件**。
-5. 回复中简要说明：加了什么、沙箱检查结果、日志记录情况、是否已推送（推送了要附上服务器 pull 命令 `git -C /var/www/blog pull`）。
+5. 回复中简要说明：加了什么、沙箱检查结果、日志记录情况、是否已推送（推送了要附上服务器更新命令 `git -C /var/www/blog pull && pkill -f "python3 /var/www/blog/server.py"`）。
