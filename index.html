@@ -6502,6 +6502,13 @@ button, input, textarea { font: inherit; color: inherit; }
 textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
 .form-msg { min-height: 18px; margin: 10px 0 8px; font-size: 12px; color: #fca5a5; }
 .code-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.share-box {
+  background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word;
+  color: #c7cedd; max-height: 180px; overflow-y: auto; line-height: 1.6;
+}
+.share-actions { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.share-actions .btn { flex: 1; min-width: 110px; }
 .code-val {
   font-family: ui-monospace, Consolas, monospace; font-size: 15px; letter-spacing: .12em;
   color: var(--accent); background: rgba(245,158,11,.12); padding: 6px 12px; border-radius: 8px;
@@ -6637,6 +6644,7 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
         <div class="room-name" id="roomName">群聊</div>
         <div class="room-meta" id="roomMeta"></div>
       </div>
+      <button class="btn ghost" id="shareBtn" type="button" title="分享群聊给好友">📤<span class="btn-label"> 分享</span></button>
       <button class="btn ghost" id="searchBtn" type="button" title="搜索聊天记录">🔍<span class="btn-label"> 搜索</span></button>
       <button class="btn ghost" id="membersBtn" type="button" title="查看成员">👥<span class="btn-label"> 成员</span></button>
       <button class="btn ghost" id="settingsBtn" type="button" title="群设置">⚙️<span class="btn-label"> 群设置</span></button>
@@ -8004,6 +8012,67 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
     else if (state.modal === 'settings') renderSettingsModal();
     else if (state.modal === 'members') renderMembersModal();
     else if (state.modal === 'search') renderSearchModal();
+    else if (state.modal === 'share') renderShareModal();
+  }
+
+  // 群聊分享：邀请文案（含房间码与项目地址）+ 复制 / 系统分享
+  function buildInviteText() {
+    var r = state.room;
+    if (!r) return '';
+    var base = window.labPageUrl || '';
+    var url = base ? (base + '#/p/chat-room') : '';
+    var lines = [
+      '【' + (r.name || ('群聊 ' + r.code)) + '】邀请你加入群聊！',
+      '房间码：' + r.code
+    ];
+    if (url) lines.push('打开「Medane06的创意实验室」→ 在线聊天室，输入房间码即可一起聊天：');
+    if (url) lines.push(url);
+    return lines.join('\n');
+  }
+  function renderShareModal() {
+    var body = $('modalBody');
+    clear(body);
+    var r = state.room;
+    if (!r) return;
+    var text = buildInviteText();
+    body.appendChild(el('p', 'muted small', '把房间码和链接发给好友，对方登录后输入房间码即可加入同一个群聊。'));
+    var box = el('div', 'share-box', text);
+    body.appendChild(box);
+    var copyBtn = el('button', 'btn primary block', '📋 复制邀请文案');
+    copyBtn.type = 'button';
+    copyBtn.style.marginTop = '10px';
+    copyBtn.addEventListener('click', function () {
+      copyText(text, copyBtn);
+    });
+    body.appendChild(copyBtn);
+    var row = el('div', 'share-actions');
+    var linkBtn = el('button', 'btn ghost small', '🔗 复制链接');
+    linkBtn.type = 'button';
+    linkBtn.addEventListener('click', function () {
+      var base = window.labPageUrl || '';
+      if (!base) { toast('当前环境无法生成链接，请复制邀请文案'); return; }
+      copyText(base + '#/p/chat-room', linkBtn);
+    });
+    var codeBtn = el('button', 'btn ghost small', '#️⃣ 复制房间码');
+    codeBtn.type = 'button';
+    codeBtn.addEventListener('click', function () { copyText(r.code, codeBtn); });
+    row.appendChild(linkBtn);
+    row.appendChild(codeBtn);
+    if (navigator.share) {
+      var sysBtn = el('button', 'btn ghost small', '📤 系统分享');
+      sysBtn.type = 'button';
+      sysBtn.addEventListener('click', function () {
+        var base = window.labPageUrl || '';
+        var payload = { title: '加入群聊「' + (r.name || r.code) + '」', text: text };
+        if (base) payload.url = base + '#/p/chat-room';
+        navigator.share(payload).catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          toast('系统分享不可用，请使用「复制邀请文案」');
+        });
+      });
+      row.appendChild(sysBtn);
+    }
+    body.appendChild(row);
   }
 
   // 头像图片压缩：居中裁剪 96×96 JPEG（≤40KB）
@@ -8201,6 +8270,10 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
     copyBtn.type = 'button';
     copyBtn.addEventListener('click', function () { copyText(r.code, copyBtn); });
     codeRow.appendChild(copyBtn);
+    var shareInviteBtn = el('button', 'btn ghost small', '📤 分享邀请');
+    shareInviteBtn.type = 'button';
+    shareInviteBtn.addEventListener('click', function () { openModal('share', '分享群聊'); });
+    codeRow.appendChild(shareInviteBtn);
     body.appendChild(codeRow);
 
     body.appendChild(el('h4', 'm-h', '危险操作'));
@@ -8444,6 +8517,7 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
   });
 
   $('backBtn').addEventListener('click', function () { showLobby(); });
+  $('shareBtn').addEventListener('click', function () { openModal('share', '分享群聊'); });
   $('searchBtn').addEventListener('click', function () { openModal('search', '搜索聊天记录'); });
   $('membersBtn').addEventListener('click', function () {
     openModal('members', '群成员（' + (state.members.length || (state.room ? state.room.memberCount : 0)) + '）');
@@ -8591,6 +8665,14 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v2.3.1',
+    date: '2026-12-18 20:06',
+    notes: [
+      '调整主页项目排序：「💬 在线聊天室」移到项目索引第一位，打开主页即可直接进入，方便发起 / 分享群聊',
+      '聊天室新增「📤 分享」按钮（房间顶部与群设置内）：一键生成并复制群聊邀请文案（含群名、房间码与项目链接），也可单独复制链接、复制房间码，支持系统分享时额外提供「系统分享」按钮',
+    ],
+  },
   {
     version: 'v2.3',
     date: '2026-12-18 20:02',
@@ -8900,6 +8982,18 @@ const CHANGELOG = [
 
 const PROJECTS = [
   {
+    slug: 'chat-room',
+    title: '在线聊天室',
+    category: '工具',
+    emoji: '💬',
+    cover: 'linear-gradient(135deg, #0b1220 0%, #0f766e 55%, #f59e0b 100%)',
+    summary: '登录后输入房间码入群，实时聊天支持撤回、回复引用、@提及、表情回应、发图片文件、群公告、置顶、管理员与已读回执。',
+    description: '一个需要登录账号使用的多人聊天室：输入房间码即可把当前账号拉入对应群聊（房间不存在时会自动创建），也可以一键随机创建新群。群聊内支持实时收发消息、撤回消息、回复引用、@提及成员、表情回应、发送图片（≤10MB，自动压缩并内联预览）与文件（≤10MB，一键下载），按天分隔的历史消息与分批加载更早记录；可以修改群名称、设置群头像与个人头像（emoji 或上传图片自动压缩），发布群公告、置顶消息，查看成员列表、在线状态与已读人数，搜索聊天记录并定位消息。群主可任命管理员，管理员可协助管理禁言与移出成员。房间、成员、消息与附件由主站后端 server.py 统一存储，数据跨设备保留。',
+    howToPlay: '打开项目后先登录账号（点「🔐 去登录 / 注册」）；在大厅输入 4-12 位房间码点「加入群聊」即可入群，点「🎲 随机创建」可开一个新群并把房间码发给好友。进群后：点消息旁「⋯」可回复引用、添加表情回应、复制文字、置顶或撤回；点空白/图片可查看大图，点「📎」发送图片或文件（≤10MB）；输入 @ 自动补全成员。右上角「📤」分享群聊邀请文案与链接、「🔍」搜索聊天记录、「👥」查看成员与在线状态/管理成员、「⚙️」修改群资料、发布群公告、复制房间码或退出群聊；点顶栏自己的头像可更换个人头像。群主可在成员列表里任命管理员，群主/管理员可禁言（10 分钟 / 1 小时 / 1 天 / 永久）或移出成员。',
+    tags: ['多人', '实时聊天', '群聊', '需要登录', 'Telegram 风格'],
+    date: '2026-12-18',
+  },
+  {
     slug: 'fireworks',
     title: '点击烟花',
     // category：主页分类筛选用（筛选栏的 chips 按注册表自动生成）
@@ -9135,18 +9229,7 @@ const PROJECTS = [
     tags: ['正则','开发工具','离线调试'],
     date: '2026-12-18',
   },
-  {
-    slug: 'chat-room',
-    title: '在线聊天室',
-    category: '工具',
-    emoji: '💬',
-    cover: 'linear-gradient(135deg, #0b1220 0%, #0f766e 55%, #f59e0b 100%)',
-    summary: '登录后输入房间码入群，实时聊天支持撤回、回复引用、@提及、表情回应、发图片文件、群公告、置顶、管理员与已读回执。',
-    description: '一个需要登录账号使用的多人聊天室：输入房间码即可把当前账号拉入对应群聊（房间不存在时会自动创建），也可以一键随机创建新群。群聊内支持实时收发消息、撤回消息、回复引用、@提及成员、表情回应、发送图片（≤10MB，自动压缩并内联预览）与文件（≤10MB，一键下载），按天分隔的历史消息与分批加载更早记录；可以修改群名称、设置群头像与个人头像（emoji 或上传图片自动压缩），发布群公告、置顶消息，查看成员列表、在线状态与已读人数，搜索聊天记录并定位消息。群主可任命管理员，管理员可协助管理禁言与移出成员。房间、成员、消息与附件由主站后端 server.py 统一存储，数据跨设备保留。',
-    howToPlay: '打开项目后先登录账号（点「🔐 去登录 / 注册」）；在大厅输入 4-12 位房间码点「加入群聊」即可入群，点「🎲 随机创建」可开一个新群并把房间码发给好友。进群后：点消息旁「⋯」可回复引用、添加表情回应、复制文字、置顶或撤回；点空白/图片可查看大图，点「📎」发送图片或文件（≤10MB）；输入 @ 自动补全成员。右上角「🔍」搜索聊天记录、「👥」查看成员与在线状态/管理成员、「⚙️」修改群资料、发布群公告、复制房间码或退出群聊；点顶栏自己的头像可更换个人头像。群主可在成员列表里任命管理员，群主/管理员可禁言（10 分钟 / 1 小时 / 1 天 / 永久）或移出成员。',
-    tags: ['多人', '实时聊天', '群聊', '需要登录', 'Telegram 风格'],
-    date: '2026-12-18',
-  }
+
 
 ];
 
@@ -9699,7 +9782,9 @@ function renderPlay(slug) {
     // 主页面收不到 Esc。按 Esc 时经 parent.postMessage 转发给主页面。
     // 注入位置：项目 HTML 的 <head> 之后；没有 <head> 就放最前面。
     // 注意：字符串里的 script 结束标签必须写成 <\/script>，否则截断主脚本。
-    const bridge = '<script>(function(){addEventListener("keydown",function(e){if(e.key==="Escape"){parent.postMessage({lab:"esc"},"*");}});' +
+    // 项目当前页面地址（不含 hash），供项目生成分享链接（如群聊邀请链接）
+    const pageUrl = JSON.stringify(location.origin + location.pathname).replace(/</g, '\\u003c');
+    const bridge = '<script>(function(){window.labPageUrl=' + pageUrl + ';addEventListener("keydown",function(e){if(e.key==="Escape"){parent.postMessage({lab:"esc"},"*");}});' +
       // 【聊天室桥接】sandboxed iframe 里没有同源身份、拿不到登录 Cookie，
       // 也不方便直接弹 alert。项目代码通过 window.labFetch(path, {method, body})
       // 把 /api/me 与 /api/chat/* 请求交给主站代发（主站带着 Cookie fetch），
