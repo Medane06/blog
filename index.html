@@ -367,6 +367,18 @@ a:focus-visible, button:focus-visible {
   padding: 28px 26px;
   box-shadow: var(--shadow);
 }
+/* 简介页顶部操作条：返回主页 + 启动按钮放在最上方，免去下滑找按钮 */
+.intro-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.intro-topbar .btn-launch {
+  margin-top: 0;
+  flex: 1 1 200px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 18px;
+  font-size: 16px;
+  border-radius: 10px;
+}
 .intro-cover {
   height: 140px;
   border-radius: 14px;
@@ -8707,6 +8719,13 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.3.3',
+    date: '2026-12-18 20:18',
+    notes: [
+      '项目简介页「▶ 启动项目 / 🔗 打开网站」按钮移到页面最上方（与「← 返回主页」同一操作条，窄屏自动换行占满一行），打开简介页即可直接启动，不用再往下滑',
+    ],
+  },
+  {
     version: 'v2.3.2',
     date: '2026-12-18 20:15',
     notes: [
@@ -9739,9 +9758,18 @@ function cardHTML(p) {
 /* 第 2 层：项目简介页（必须先进这里，不能直接打开运行页绕过） */
 function renderIntro(slug) {
   const p = bySlug(slug);
+  // 【改动2】aria-label 补全右书名号
+  // 【外链项目】注册表写了 link 的项目不在本站运行：按钮直接在新标签页打开网址
+  const launchBtn = p.link
+    ? '<a class="btn-launch" href="' + p.link + '" target="_blank" rel="noopener noreferrer" aria-label="打开「' + p.title + '」网站（新标签页）">🔗 打开网站</a>'
+    : '<a class="btn-launch" href="#/play/' + p.slug + '" aria-label="启动项目「' + p.title + '」">▶ 启动项目</a>';
   view.innerHTML =
     '<article class="panel intro">' +
-      '<a class="btn" href="#/" aria-label="返回主页">← 返回主页</a>' +
+      // 启动按钮放在页面最上方（与返回按钮同一行 / 窄屏自动换到下一行），不用往下滑
+      '<div class="intro-topbar">' +
+        '<a class="btn" href="#/" aria-label="返回主页">← 返回主页</a>' +
+        launchBtn +
+      '</div>' +
       '<div class="intro-cover" style="background:' + p.cover + '">' +
         '<span aria-hidden="true">' + p.emoji + '</span>' +
       '</div>' +
@@ -9752,11 +9780,6 @@ function renderIntro(slug) {
       '<h2 class="intro-h2">玩法 / 说明</h2>' +
       '<p class="intro-p">' + p.howToPlay + '</p>' +
       '<p class="intro-tags">' + p.tags.map(function (t) { return '<span class="tag">' + t + '</span>'; }).join('') + '</p>' +
-      // 【改动2】aria-label 补全右书名号
-      // 【外链项目】注册表写了 link 的项目不在本站运行：按钮直接在新标签页打开网址
-      (p.link
-        ? '<a class="btn-launch" href="' + p.link + '" target="_blank" rel="noopener noreferrer" aria-label="打开「' + p.title + '」网站（新标签页）">🔗 打开网站</a>'
-        : '<a class="btn-launch" href="#/play/' + p.slug + '" aria-label="启动项目「' + p.title + '」">▶ 启动项目</a>') +
     '</article>';
 }
 
