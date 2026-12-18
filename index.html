@@ -543,10 +543,6 @@ body::after {
 main { position: relative; z-index: 1; }
 /* body 作为 LED 巡检格子的定位参照（绝对定位的格子贴在文档坐标系上） */
 body { position: relative; }
-/* 底部状态栏：贴住视口的 28px 细读数条（坐标 / 快捷键提示） */
-.statusbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px; background: color-mix(in srgb, var(--panel) 88%, transparent); border-top: 1px solid var(--border); color: var(--text-dim); font-size: 11px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
-.statusbar-coords { color: var(--accent); white-space: nowrap; }
-.statusbar-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 背景网格 LED 巡检：随机格子的 28px 小块短暂亮起（JS 创建/移除元素，
    绝对定位对齐 body 网格；减少动态效果时 JS 不生成，元素不会存在） */
 .grid-blink-cell { position: absolute; z-index: 0; width: 28px; height: 28px; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(230, 168, 76, .24), rgba(107, 189, 208, .09) 62%, transparent 78%); box-shadow: 0 0 14px rgba(230, 168, 76, .10); animation: cell-blink .3s ease-out; }
@@ -851,12 +847,6 @@ canvas#ambientDust {
 <div class="route-beam" id="routeBeam" aria-hidden="true"></div>
 <!-- 所有页面都渲染进这个容器，路由切换时整体替换它的内容 -->
 <main id="view" class="view"></main>
-
-<!-- 工作台状态栏：左边实时鼠标坐标（4 位补零），右边键盘提示；纯装饰层，不拦事件 -->
-<div class="statusbar" aria-hidden="true">
-  <span class="statusbar-coords" id="statusCoords">X:0000 · Y:0000</span>
-  <span class="statusbar-hint">KEYS: 1-9 FILTER · T THEME · ESC BACK</span>
-</div>
 
 <!-- ============================================================
      ===== PROJECT TEMPLATES：新增项目时在此追加一个 template =====
@@ -7178,6 +7168,13 @@ button, input, textarea { font: inherit; color: inherit; }
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.2.1',
+    date: '2026-12-18 19:46',
+    notes: [
+      '移除页面最下方的工作台状态栏（鼠标坐标读数 X/Y 与快捷键提示条）；键盘快捷键（1-9 筛选、T 主题、Esc 返回）仍照常可用',
+    ],
+  },
+  {
     version: 'v2.2',
     date: '2026-12-18 19:35',
     notes: [
@@ -8420,17 +8417,6 @@ function handleRouteChange() {
 
 // 前进/后退、手机返回手势、直接打开/刷新带 hash 的链接，都靠 hashchange 兜住
 window.addEventListener('hashchange', handleRouteChange);
-
-/* ===== 状态栏坐标读数：把鼠标位置实时写进左下角（4 位补零，等宽不抖） =====
-   passive 监听 + textContent 直写，几乎零成本；减少动态效果下保留（坐标是读数不是动效） */
-(function () {
-  var el = document.getElementById('statusCoords');
-  if (!el) return;
-  var pad4 = function (n) { return String(Math.max(0, n | 0)).padStart(4, '0'); };
-  window.addEventListener('mousemove', function (e) {
-    el.textContent = 'X:' + pad4(e.clientX) + ' · Y:' + pad4(e.clientY);
-  }, { passive: true });
-})();
 
 /* ===== 背景网格 LED 巡检：每 6~10 秒随机点亮一个 28px 格子（300ms 亮灭） =====
    格子绝对定位对齐 body 的 28px 网格，z-index 0 垫在内容下面；
