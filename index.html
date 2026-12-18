@@ -664,6 +664,47 @@ body {
   .card-cover { height: 134px; }
   .ds-banner { padding: 14px; }
 }
+/* 手机端紧凑排版：双列小卡片，省略摘要 / 标签 / 日期，一屏能看更多项目 */
+@media (max-width: 640px) {
+  .view { padding: 14px 10px 44px; }
+  .head { padding: 0 0 11px; margin-bottom: 11px; gap: 8px; }
+  .head::after { width: 52px; }
+  .head-kicker { margin-bottom: 3px; font-size: 10px; }
+  .head-title-row { gap: 5px 7px; margin-bottom: 4px; }
+  .head-title { font-size: 23px; }
+  .head-ver, .head-clock, .head-date { font-size: 10px; padding: 1px 5px; letter-spacing: .04em; }
+  .head-tag { font-size: 12px; margin: 0; }
+  .head-actions { gap: 6px; margin-left: 0; }
+  .head-log, .theme-btn { min-height: 32px; min-width: 0; padding: 5px 8px; font-size: 12px; }
+  .theme-btn { min-width: 34px; padding: 5px 7px; }
+  .theme-ico, .theme-ico svg { width: 16px; height: 16px; }
+  .lab-toolbar { margin: 0 0 7px; }
+  .lab-index-code, .lab-index-title { font-size: 11px; }
+  .lab-project-count { font-size: 10.5px; }
+  .filters { gap: 5px; margin: 0 0 10px; }
+  .filter-btn { min-height: 28px; padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+  .filter-key { display: none; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .card { border-radius: 8px; }
+  .card::after { inset: 4px; border-radius: 4px; }
+  .card-cover { height: 60px; margin: 4px 4px 0; border-radius: 4px 4px 2px 2px; }
+  .card-emoji { font-size: 27px; }
+  .card-no { top: 5px; left: 7px; font-size: 9px; letter-spacing: .08em; }
+  .card-state { display: none; }
+  .card-body { padding: 6px 9px 8px; gap: 3px; }
+  .card-title-row { gap: 4px; }
+  .card-title { font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card-arrow { font-size: 12px; }
+  .card-sum, .card-tags { display: none; }
+  .card-meta { margin-top: 0; font-size: 9.5px; letter-spacing: .02em; }
+  .card-meta::before { display: none; }
+  .card-date { display: none; }
+  .card:hover, .card:focus-visible { transform: none; }
+  .card:hover .card-emoji { transform: none; }
+  .grid .card { animation-duration: .3s; }
+  .ds-banner { margin: 14px 0 12px; padding: 10px 12px; }
+  .foot { margin-top: 22px; padding-top: 12px; font-size: 12px; }
+}
 
 /* ---------- 尊重"减少动态效果"偏好：关掉所有过渡和动画 ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -8666,6 +8707,14 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.3.2',
+    date: '2026-12-18 20:15',
+    notes: [
+      '优化手机端主页排版：项目卡片改为紧凑双列小卡片，隐藏摘要、标签、READY 状态与日期，封面与留白同步压缩，一屏可看到更多项目',
+      '手机端页头、筛选栏、工具栏同步紧凑化（更小字号与内边距、隐藏筛选快捷键提示），减少首屏占用',
+    ],
+  },
+  {
     version: 'v2.3.1',
     date: '2026-12-18 20:06',
     notes: [
@@ -9681,7 +9730,7 @@ function cardHTML(p) {
         '<span class="card-arrow" aria-hidden="true">→</span>' +
       '</span>' +
       '<span class="card-sum">' + p.summary + '</span>' +
-      '<span class="card-meta">' + projectCategory(p) + ' · ' + p.date + '</span>' +
+      '<span class="card-meta">' + projectCategory(p) + '<span class="card-date"> · ' + p.date + '</span></span>' +
       '<span class="card-tags">' + p.tags.map(function (t) { return '<i>' + t + '</i>'; }).join('') + '</span>' +
     '</span>' +
   '</a>';
