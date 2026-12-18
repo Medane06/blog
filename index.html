@@ -813,6 +813,7 @@ canvas#ambientDust {
   background: var(--bg, #0d0d10); color: var(--ink, #f4f4f6); font-size: 14px; outline: none;
 }
 .auth-field input:focus { border-color: var(--accent, #f59e0b); }
+.auth-hint { font-size: 12px; color: var(--muted, #9aa0a6); margin-bottom: 10px; line-height: 1.5; }
 .auth-msg { min-height: 18px; font-size: 12px; color: #f87171; margin-bottom: 10px; }
 .auth-submit {
   width: 100%; padding: 10px; border-radius: 9px; border: none; cursor: pointer;
@@ -6085,6 +6086,13 @@ $("btnSellAll").addEventListener("click", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.1.1',
+    date: '2026-12-18 19:08',
+    notes: [
+      '注册新增防刷号限制（server.py）：按客户端 IP 限制注册数量——同一网络 24 小时内最多注册 1 个账号、累计最多 2 个账号；同一 IP 每小时最多尝试 10 次注册；全站 24 小时最多注册 30 个账号（均可用环境变量 AUTH_REG_MAX_PER_IP / AUTH_REG_MAX_TOTAL_PER_IP / AUTH_REG_WINDOW_HOURS / AUTH_REG_MAX_ATTEMPTS / AUTH_REG_DAILY_LIMIT 调整）；users 表自动迁移补上 ip 列记录注册来源；注册弹窗新增防刷号提示',
+    ],
+  },
+  {
     version: 'v2.1',
     date: '2026-12-18 18:45',
     notes: [
@@ -7644,6 +7652,7 @@ window.addEventListener('message', function (e) {
             '<label for="authPass">密码（4-64 位）</label>' +
             '<input id="authPass" type="password" autocomplete="current-password" required minlength="4" maxlength="64">' +
           '</div>' +
+          '<div class="auth-hint" id="authHint" style="display:none"></div>' +
           '<div class="auth-msg" id="authMsg"></div>' +
           '<button class="auth-submit" id="authSubmitBtn" type="submit">登录</button>' +
         '</form>' +
@@ -7660,6 +7669,7 @@ window.addEventListener('message', function (e) {
   var formWrap = document.getElementById('authFormWrap');
   var loggedWrap = document.getElementById('authLoggedWrap');
   var msgEl = document.getElementById('authMsg');
+  var hintEl = document.getElementById('authHint');
   var submitBtn = document.getElementById('authSubmitBtn');
   var titleEl = document.getElementById('authModalTitle');
   var userInput = document.getElementById('authUser');
@@ -7683,6 +7693,9 @@ window.addEventListener('message', function (e) {
     var isReg = mode === 'register';
     titleEl.textContent = isReg ? '注册账号' : '账号登录';
     submitBtn.textContent = isReg ? '注册并登录' : '登录';
+    // 注册模式显示防刷号提示，登录模式隐藏
+    hintEl.style.display = isReg ? 'block' : 'none';
+    hintEl.textContent = isReg ? '为防止刷号，同一网络 24 小时内仅可注册 1 个账号' : '';
     passInput.autocomplete = isReg ? 'new-password' : 'current-password';
     backdrop.querySelectorAll('.auth-tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-mode') === mode);
