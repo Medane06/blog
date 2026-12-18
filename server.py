@@ -3,6 +3,7 @@
 监听 127.0.0.1:3000，配合 Nginx /api/ 反向代理使用。
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -14,7 +15,7 @@ import threading
 import time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote as urlquote, urlparse
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("AUTH_PORT", "3000"))
@@ -44,8 +45,21 @@ CHAT_MAX_NAME = 30                                       # 群名最长字数
 CHAT_MAX_AVATAR_EMOJI = 16                               # 文本头像（emoji）最大长度
 CHAT_MAX_AVATAR_IMAGE = 40000                            # 图片头像 data URL 最大长度
 CHAT_ONLINE_SECONDS = 20                                 # 多久没心跳算离线
-CHAT_BODY_MAX = 65536                                    # chat 接口请求体上限（头像图片用）
+CHAT_BODY_MAX = 1200000                                  # chat 接口请求体上限（上传分片 / 图片头像）
+CHAT_MAX_ANNOUNCEMENT = 500                              # 群公告最长字数
+CHAT_MAX_UPLOAD = 10 * 1024 * 1024                       # 单个图片 / 文件上限 10MB
+CHAT_MAX_CHUNK = 512 * 1024                              # 单个上传分片上限（原始字节）
+CHAT_REACTION_EMOJIS = {"👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "👏", "🤔", "👀"}
 AVATAR_DATA_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$")
+# 聊天附件存放目录（与 auth.db 同目录下的 chat_uploads/，可用 CHAT_UPLOAD_DIR 覆盖）
+UPLOAD_DIR = os.environ.get("CHAT_UPLOAD_DIR", os.path.join(os.path.dirname(DB_PATH), "chat_uploads"))
+UPLOAD_LOCK = threading.Lock()
+UPLOAD_SESSIONS = {}  # uploadId -> 上传中的会话（分片暂存内存，finish 时落盘）
+
+
+def like_escape(s: str) -> str:
+    """转义 SQL LIKE 通配符（配合 ESCAPE '\\' 使用）"""
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def normalize_avatar(value):
@@ -161,8 +175,63 @@ def init_db():
             )
             """
         )
+        # 旧库迁移：补齐聊天室新功能字段（公告 / 置顶 / 管理员 / 禁言 / 已读 / 回复 / 撤回 / 附件 / @提及）
+        def ensure_cols(table, defs):
+            have = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+            for col, ddl in defs:
+                if col not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+
+        ensure_cols("chat_rooms", [
+            ("announcement", "TEXT NOT NULL DEFAULT ''"),
+            ("announcement_by", "TEXT NOT NULL DEFAULT ''"),
+            ("announcement_at", "INTEGER NOT NULL DEFAULT 0"),
+            ("pin_id", "INTEGER NOT NULL DEFAULT 0"),
+        ])
+        ensure_cols("chat_members", [
+            ("is_admin", "INTEGER NOT NULL DEFAULT 0"),
+            ("muted_until", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_read_id", "INTEGER NOT NULL DEFAULT 0"),
+        ])
+        ensure_cols("chat_messages", [
+            ("reply_to", "INTEGER NOT NULL DEFAULT 0"),
+            ("deleted", "INTEGER NOT NULL DEFAULT 0"),
+            ("updated_at", "INTEGER NOT NULL DEFAULT 0"),
+            ("file_id", "INTEGER NOT NULL DEFAULT 0"),
+            ("mentions", "TEXT NOT NULL DEFAULT ''"),
+        ])
+        # 旧消息补上 updated_at，避免增量更新查询漏掉
+        conn.execute("UPDATE chat_messages SET updated_at = created_at WHERE updated_at = 0")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chat_files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT NOT NULL,
+                username TEXT NOT NULL,
+                name TEXT NOT NULL,
+                mime TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                stored TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chat_reactions (
+                message_id INTEGER NOT NULL,
+                username TEXT NOT NULL,
+                emoji TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (message_id, username, emoji)
+            )
+            """
+        )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_chat_messages_code_id ON chat_messages (code, id)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_chat_reactions_msg ON chat_reactions (message_id)"
         )
         conn.commit()
 
@@ -252,10 +321,33 @@ class AuthHandler(BaseHTTPRequestHandler):
             return row[0]
 
     # ========== 在线聊天室（/api/chat/*） ==========
-    def _chat_room_dict(self, conn, code: str):
-        """读取房间信息（含成员数）"""
+    def _chat_member(self, conn, code: str, username: str):
+        """取成员信息（含角色 / 禁言 / 已读位置）；不是成员返回 None。"""
         row = conn.execute(
-            "SELECT code, name, avatar, owner, created_at FROM chat_rooms WHERE code = ?",
+            """SELECT m.username, m.joined_at, m.last_seen, m.is_admin, m.muted_until,
+                      m.last_read_id, r.owner
+               FROM chat_members m JOIN chat_rooms r ON r.code = m.code
+               WHERE m.code = ? AND m.username = ?""",
+            (code, username),
+        ).fetchone()
+        if not row:
+            return None
+        return {
+            "username": row[0], "joinedAt": row[1], "lastSeen": row[2],
+            "isAdmin": bool(row[3]), "mutedUntil": row[4] or 0,
+            "lastRead": row[5] or 0, "isOwner": row[0] == row[6], "owner": row[6],
+        }
+
+    def _chat_can_manage(self, conn, code: str, username: str) -> bool:
+        m = self._chat_member(conn, code, username)
+        return bool(m and (m["isOwner"] or m["isAdmin"]))
+
+    def _chat_room_dict(self, conn, code: str):
+        """读取房间信息（含成员数、公告、置顶消息 id）"""
+        row = conn.execute(
+            """SELECT code, name, avatar, owner, created_at, announcement,
+                      announcement_by, announcement_at, pin_id
+               FROM chat_rooms WHERE code = ?""",
             (code,),
         ).fetchone()
         if not row:
@@ -264,8 +356,10 @@ class AuthHandler(BaseHTTPRequestHandler):
             "SELECT COUNT(*) FROM chat_members WHERE code = ?", (code,)
         ).fetchone()[0]
         return {
-            "code": row[0], "name": row[1], "avatar": row[2],
-            "owner": row[3], "createdAt": row[4], "memberCount": cnt,
+            "code": row[0], "name": row[1], "avatar": row[2], "owner": row[3],
+            "createdAt": row[4], "announcement": row[5] or "",
+            "announcementBy": row[6] or "", "announcementAt": row[7] or 0,
+            "pinId": row[8] or 0, "memberCount": cnt,
         }
 
     def _chat_is_member(self, conn, code: str, username: str) -> bool:
@@ -275,12 +369,189 @@ class AuthHandler(BaseHTTPRequestHandler):
 
     def _chat_system_msg(self, conn, code: str, actor: str, text: str, now: int):
         conn.execute(
-            "INSERT INTO chat_messages (code, username, text, kind, created_at) VALUES (?, ?, ?, 'system', ?)",
-            (code, actor, text, now),
+            """INSERT INTO chat_messages (code, username, text, kind, created_at, updated_at)
+               VALUES (?, ?, ?, 'system', ?, ?)""",
+            (code, actor, text, now, now),
         )
 
+    def _chat_members_payload(self, conn, code: str, owner: str, now: int):
+        rows = conn.execute(
+            """SELECT m.username, m.joined_at, m.last_seen, m.is_admin, m.muted_until,
+                      m.last_read_id, COALESCE(u.avatar, '')
+               FROM chat_members m LEFT JOIN users u ON u.username = m.username
+               WHERE m.code = ? ORDER BY m.joined_at ASC, m.username ASC""",
+            (code,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            is_owner = r[0] == owner
+            out.append({
+                "username": r[0], "joinedAt": r[1],
+                "online": (now - r[2]) <= CHAT_ONLINE_SECONDS,
+                "isOwner": is_owner, "isAdmin": (bool(r[3]) and not is_owner),
+                "mutedUntil": r[4] or 0, "lastRead": r[5] or 0,
+                "avatar": r[6] or "",
+            })
+        return out
+
+    _CHAT_MSG_COLS = "SELECT id, username, text, kind, created_at, updated_at, deleted, reply_to, file_id, mentions FROM chat_messages "
+
+    def _chat_serialize(self, conn, rows, me: str):
+        """把消息行序列化为前端 JSON（含回复引用、表情回应、附件、@提及、撤回状态）。"""
+        if not rows:
+            return []
+        ids = [r[0] for r in rows]
+        ph = ",".join("?" * len(ids))
+        usernames = {r[1] for r in rows if r[1]}
+        avatars = {}
+        if usernames:
+            uph = ",".join("?" * len(usernames))
+            for u in conn.execute(
+                f"SELECT username, avatar FROM users WHERE username IN ({uph})", tuple(usernames)
+            ):
+                avatars[u[0]] = u[1] or ""
+        # 回复引用目标（已撤回的引用只返回 deleted 标记）
+        reply_ids = sorted({r[7] for r in rows if r[7]})
+        replies = {}
+        if reply_ids:
+            rph = ",".join("?" * len(reply_ids))
+            for t in conn.execute(
+                f"SELECT id, username, text, kind, deleted, file_id FROM chat_messages WHERE id IN ({rph})",
+                tuple(reply_ids),
+            ):
+                fname = ""
+                if t[5]:
+                    fr = conn.execute("SELECT name FROM chat_files WHERE id = ?", (t[5],)).fetchone()
+                    if fr:
+                        fname = fr[0]
+                replies[t[0]] = {
+                    "id": t[0], "username": t[1], "text": t[2] or "", "kind": t[3],
+                    "deleted": bool(t[4]), "fileName": fname,
+                }
+        # 附件元数据
+        file_ids = sorted({r[8] for r in rows if r[8]})
+        files = {}
+        if file_ids:
+            fph = ",".join("?" * len(file_ids))
+            for f in conn.execute(
+                f"SELECT id, name, mime, size FROM chat_files WHERE id IN ({fph})", tuple(file_ids)
+            ):
+                files[f[0]] = {"id": f[0], "name": f[1], "mime": f[2], "size": f[3]}
+        # 表情回应
+        reacts = {}
+        for re_row in conn.execute(
+            f"SELECT message_id, emoji, username FROM chat_reactions WHERE message_id IN ({ph}) ORDER BY created_at ASC",
+            tuple(ids),
+        ):
+            mid, emoji, uname = re_row
+            em = reacts.setdefault(mid, {}).setdefault(emoji, {"count": 0, "mine": False, "users": []})
+            em["count"] += 1
+            em["users"].append(uname)
+            if uname == me:
+                em["mine"] = True
+        out = []
+        for r in rows:
+            (mid, uname, text, kind, created_at, updated_at, deleted, reply_to, file_id, mentions) = r
+            if deleted:
+                out.append({
+                    "id": mid, "username": uname, "kind": "deleted", "deleted": True,
+                    "text": "", "createdAt": created_at, "updatedAt": updated_at or created_at,
+                })
+                continue
+            try:
+                ment = json.loads(mentions) if mentions else []
+                if not isinstance(ment, list):
+                    ment = []
+            except Exception:
+                ment = []
+            reaction_list = [
+                {"emoji": e, "count": v["count"], "mine": v["mine"], "users": v["users"]}
+                for e, v in reacts.get(mid, {}).items()
+            ]
+            out.append({
+                "id": mid, "username": uname, "avatar": avatars.get(uname, ""),
+                "text": text, "kind": kind, "createdAt": created_at,
+                "updatedAt": updated_at or created_at,
+                "reply": replies.get(reply_to) if reply_to else None,
+                "file": files.get(file_id) if file_id else None,
+                "mentions": ment, "reactions": reaction_list,
+            })
+        return out
+
+    def _chat_get_message(self, conn, mid: int, code: str, me: str):
+        row = conn.execute(self._CHAT_MSG_COLS + "WHERE id = ? AND code = ?", (mid, code)).fetchone()
+        return self._chat_serialize(conn, [row], me)[0] if row else None
+
+    def _chat_delete_file(self, conn, file_id: int):
+        """删除附件记录与磁盘文件（撤回消息 / 清空房间时调用）"""
+        if not file_id:
+            return
+        row = conn.execute("SELECT stored FROM chat_files WHERE id = ?", (file_id,)).fetchone()
+        conn.execute("DELETE FROM chat_files WHERE id = ?", (file_id,))
+        if row:
+            try:
+                os.remove(os.path.join(UPLOAD_DIR, row[0]))
+            except OSError:
+                pass
+
+    def _chat_update_last_read(self, conn, code: str, username: str, read_id: int):
+        if read_id <= 0:
+            return
+        mx = conn.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE code = ?", (code,)
+        ).fetchone()[0]
+        read_id = min(read_id, mx)
+        conn.execute(
+            "UPDATE chat_members SET last_read_id = ? WHERE code = ? AND username = ? AND last_read_id < ?",
+            (read_id, code, username, read_id),
+        )
+
+    def _chat_is_muted(self, member, now: int) -> bool:
+        mu = member["mutedUntil"] or 0
+        return mu != 0 and (mu == -1 or mu > now)
+
+    def _chat_reply_target(self, conn, code: str, reply_to: int) -> int:
+        """校验回复目标：必须是本房间未撤回的非系统消息，否则忽略"""
+        if not reply_to:
+            return 0
+        row = conn.execute(
+            "SELECT kind, deleted FROM chat_messages WHERE id = ? AND code = ?", (reply_to, code)
+        ).fetchone()
+        if not row or row[1] or row[0] == "system":
+            return 0
+        return reply_to
+
+    def _chat_mentions_json(self, conn, code: str, raw):
+        """校验 @提及列表：只保留本房间成员的用户名，去重并限制数量"""
+        if not isinstance(raw, list):
+            return "[]"
+        valid = []
+        for name in raw[:20]:
+            if not isinstance(name, str):
+                continue
+            name = name.strip()
+            if name and name not in valid and self._chat_is_member(conn, code, name):
+                valid.append(name)
+        return json.dumps(valid, ensure_ascii=False)
+
+    def _chat_insert_message(self, conn, code, username, text, kind, now,
+                             reply_to=0, file_id=0, mentions="[]") -> int:
+        cur = conn.execute(
+            """INSERT INTO chat_messages
+               (code, username, text, kind, created_at, updated_at, reply_to, file_id, mentions)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (code, username, text, kind, now, now, reply_to, file_id, mentions),
+        )
+        mid = cur.lastrowid
+        conn.execute(
+            """UPDATE chat_members SET last_seen = ?, last_read_id = CASE WHEN last_read_id < ? THEN ? ELSE last_read_id END
+               WHERE code = ? AND username = ?""",
+            (now, mid, mid, code, username),
+        )
+        return mid
+
     def _handle_chat_get(self, parsed):
-        """聊天室 GET 接口：/api/chat/rooms、/api/chat/sync"""
+        """聊天室 GET 接口：rooms / sync / history / search"""
         username = self._current_user()
         if not username:
             return self._send_json(401, {"error": "请先登录"})
@@ -296,16 +567,20 @@ class AuthHandler(BaseHTTPRequestHandler):
                 rows = conn.execute(
                     """
                     SELECT r.code, r.name, r.avatar, r.owner, r.created_at,
-                           (SELECT COUNT(*) FROM chat_members m WHERE m.code = r.code) AS cnt,
-                           (SELECT text FROM chat_messages g WHERE g.code = r.code ORDER BY g.id DESC LIMIT 1) AS last_text,
-                           (SELECT kind FROM chat_messages g WHERE g.code = r.code ORDER BY g.id DESC LIMIT 1) AS last_kind,
-                           (SELECT created_at FROM chat_messages g WHERE g.code = r.code ORDER BY g.id DESC LIMIT 1) AS last_at,
-                           (SELECT MAX(g.id) FROM chat_messages g WHERE g.code = r.code) AS last_id
+                           (SELECT COUNT(*) FROM chat_members c WHERE c.code = r.code) AS cnt,
+                           (SELECT text FROM chat_messages g WHERE g.code = r.code AND g.deleted = 0 ORDER BY g.id DESC LIMIT 1) AS last_text,
+                           (SELECT kind FROM chat_messages g WHERE g.code = r.code AND g.deleted = 0 ORDER BY g.id DESC LIMIT 1) AS last_kind,
+                           (SELECT created_at FROM chat_messages g WHERE g.code = r.code AND g.deleted = 0 ORDER BY g.id DESC LIMIT 1) AS last_at,
+                           (SELECT MAX(g.id) FROM chat_messages g WHERE g.code = r.code) AS last_id,
+                           (SELECT COUNT(*) FROM chat_messages u
+                              WHERE u.code = r.code AND u.deleted = 0 AND u.kind != 'system'
+                                AND u.username != ?
+                                AND u.id > COALESCE(m.last_read_id, 0)) AS unread
                     FROM chat_rooms r
                     JOIN chat_members m ON m.code = r.code AND m.username = ?
                     ORDER BY COALESCE(last_at, r.created_at) DESC, r.created_at DESC
                     """,
-                    (username,),
+                    (username, username),
                 ).fetchall()
             rooms = [
                 {
@@ -313,6 +588,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                     "createdAt": r[4], "memberCount": r[5],
                     "lastText": (r[6] or ""), "lastKind": (r[7] or ""),
                     "lastAt": r[8] or 0, "lastId": r[9] or 0,
+                    "unread": r[10] or 0,
                 }
                 for r in rows
             ]
@@ -327,9 +603,85 @@ class AuthHandler(BaseHTTPRequestHandler):
                 return self._send_json(400, {"error": "房间码格式不正确"})
             try:
                 after = int((qs.get("after") or ["0"])[0])
+                since = int((qs.get("since") or ["0"])[0])
+                read = int((qs.get("read") or ["0"])[0])
             except ValueError:
-                after = 0
-            after = max(0, after)
+                after = since = read = 0
+            after, since, read = max(0, after), max(0, since), max(0, read)
+            with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+                member = self._chat_member(conn, code, username)
+                if not member:
+                    return self._send_json(403, {"error": "你不在该群聊中"})
+                conn.execute(
+                    "UPDATE chat_members SET last_seen = ? WHERE code = ? AND username = ?",
+                    (now, code, username),
+                )
+                self._chat_update_last_read(conn, code, username, read)
+                room = self._chat_room_dict(conn, code)
+                if not room:
+                    return self._send_json(404, {"error": "群聊不存在"})
+                # 置顶消息（已撤回则自动取消置顶）
+                pinned = None
+                if room["pinId"]:
+                    pinned = self._chat_get_message(conn, room["pinId"], code, username)
+                    if not pinned or pinned.get("deleted"):
+                        conn.execute("UPDATE chat_rooms SET pin_id = 0 WHERE code = ?", (code,))
+                        room["pinId"] = 0
+                        pinned = None
+                members = self._chat_members_payload(conn, code, room["owner"], now)
+                if after > 0:
+                    msg_rows = conn.execute(
+                        self._CHAT_MSG_COLS + "WHERE code = ? AND id > ? ORDER BY id ASC LIMIT 300",
+                        (code, after),
+                    ).fetchall()
+                else:
+                    msg_rows = conn.execute(
+                        self._CHAT_MSG_COLS + "WHERE code = ? ORDER BY id DESC LIMIT 80",
+                        (code,),
+                    ).fetchall()
+                    msg_rows = list(reversed(msg_rows))
+                # 增量更新：上次同步之后被撤回 / 表情回应发生变化的旧消息
+                # （id <= after 限定在客户端已见过的范围；新消息本身已在 messages 里）
+                upd_rows = []
+                if since > 0 and after > 0:
+                    upd_rows = conn.execute(
+                        self._CHAT_MSG_COLS + "WHERE code = ? AND updated_at >= ? AND id <= ? ORDER BY updated_at ASC, id ASC LIMIT 300",
+                        (code, max(0, since - 3), after),
+                    ).fetchall()
+                conn.commit()
+                me_avatar = ""
+                for m in members:
+                    if m["username"] == username:
+                        me_avatar = m["avatar"]
+                        break
+                if not me_avatar:
+                    r = conn.execute(
+                        "SELECT avatar FROM users WHERE username = ?", (username,)
+                    ).fetchone()
+                    me_avatar = (r[0] or "") if r else ""
+                messages = self._chat_serialize(conn, msg_rows, username)
+                updates = self._chat_serialize(conn, upd_rows, username)
+            return self._send_json(200, {
+                "ok": True, "room": room, "pinned": pinned, "members": members,
+                "messages": messages, "updates": updates,
+                "me": {
+                    "username": username, "avatar": me_avatar,
+                    "isOwner": member["isOwner"], "isAdmin": member["isAdmin"],
+                    "mutedUntil": member["mutedUntil"],
+                },
+                "serverTime": now,
+            })
+
+        if path == "/api/chat/history":
+            code = normalize_room_code((qs.get("code") or [""])[0])
+            if not code:
+                return self._send_json(400, {"error": "房间码格式不正确"})
+            try:
+                before = int((qs.get("before") or ["0"])[0])
+                limit = int((qs.get("limit") or ["30"])[0])
+            except ValueError:
+                return self._send_json(400, {"error": "参数错误"})
+            limit = max(1, min(limit, 50))
             with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
                 if not self._chat_is_member(conn, code, username):
                     return self._send_json(403, {"error": "你不在该群聊中"})
@@ -337,63 +689,214 @@ class AuthHandler(BaseHTTPRequestHandler):
                     "UPDATE chat_members SET last_seen = ? WHERE code = ? AND username = ?",
                     (now, code, username),
                 )
-                room = self._chat_room_dict(conn, code)
-                if not room:
-                    return self._send_json(404, {"error": "群聊不存在"})
-                mem_rows = conn.execute(
-                    """SELECT m.username, m.joined_at, m.last_seen, COALESCE(u.avatar, '')
-                       FROM chat_members m LEFT JOIN users u ON u.username = m.username
-                       WHERE m.code = ? ORDER BY m.joined_at ASC, m.username ASC""",
-                    (code,),
-                ).fetchall()
-                members = [
-                    {
-                        "username": r[0], "joinedAt": r[1],
-                        "online": (now - r[2]) <= CHAT_ONLINE_SECONDS,
-                        "avatar": r[3] or "",
-                        "isOwner": r[0] == room["owner"],
-                    }
-                    for r in mem_rows
-                ]
-                avatar_map = {m["username"]: m["avatar"] for m in members}
-                if after > 0:
-                    msg_rows = conn.execute(
-                        """SELECT id, username, text, kind, created_at FROM chat_messages
-                           WHERE code = ? AND id > ? ORDER BY id ASC LIMIT 300""",
-                        (code, after),
+                if before > 0:
+                    rows = conn.execute(
+                        self._CHAT_MSG_COLS + "WHERE code = ? AND id < ? ORDER BY id DESC LIMIT ?",
+                        (code, before, limit),
                     ).fetchall()
                 else:
-                    msg_rows = conn.execute(
-                        """SELECT id, username, text, kind, created_at FROM chat_messages
-                           WHERE code = ? ORDER BY id DESC LIMIT 80""",
-                        (code,),
+                    rows = conn.execute(
+                        self._CHAT_MSG_COLS + "WHERE code = ? ORDER BY id DESC LIMIT ?",
+                        (code, limit),
                     ).fetchall()
-                    msg_rows = list(reversed(msg_rows))
+                rows = list(reversed(rows))
+                has_more = False
+                if rows:
+                    oldest = rows[0][0]
+                    has_more = conn.execute(
+                        "SELECT 1 FROM chat_messages WHERE code = ? AND id < ? LIMIT 1",
+                        (code, oldest),
+                    ).fetchone() is not None
                 conn.commit()
-                me_avatar = avatar_map.get(username, "")
-                if username not in avatar_map:
-                    r = conn.execute(
-                        "SELECT avatar FROM users WHERE username = ?", (username,)
-                    ).fetchone()
-                    me_avatar = (r[0] or "") if r else ""
-                messages = [
-                    {
-                        "id": r[0], "username": r[1], "text": r[2], "kind": r[3],
-                        "createdAt": r[4],
-                        "avatar": avatar_map.get(r[1], "") if r[3] == "text" else "",
-                    }
-                    for r in msg_rows
-                ]
-            return self._send_json(200, {
-                "ok": True, "room": room, "members": members, "messages": messages,
-                "me": {"username": username, "avatar": me_avatar},
-                "serverTime": now,
-            })
+                messages = self._chat_serialize(conn, rows, username)
+            return self._send_json(200, {"ok": True, "messages": messages, "hasMore": has_more})
+
+        if path == "/api/chat/search":
+            code = normalize_room_code((qs.get("code") or [""])[0])
+            q = (qs.get("q") or [""])[0].strip()
+            if not code:
+                return self._send_json(400, {"error": "房间码格式不正确"})
+            if not (1 <= len(q) <= 50):
+                return self._send_json(400, {"error": "搜索关键词需为 1-50 个字符"})
+            pattern = "%" + like_escape(q) + "%"
+            with sqlite3.connect(DB_PATH) as conn:
+                if not self._chat_is_member(conn, code, username):
+                    return self._send_json(403, {"error": "你不在该群聊中"})
+                rows = conn.execute(
+                    """SELECT m.id, m.username, m.text, m.kind, m.created_at, COALESCE(f.name, '')
+                       FROM chat_messages m LEFT JOIN chat_files f ON f.id = m.file_id
+                       WHERE m.code = ? AND m.deleted = 0 AND m.kind != 'system'
+                         AND (m.text LIKE ? ESCAPE '\\' OR f.name LIKE ? ESCAPE '\\')
+                       ORDER BY m.id DESC LIMIT 50""",
+                    (code, pattern, pattern),
+                ).fetchall()
+            results = [
+                {
+                    "id": r[0], "username": r[1], "text": r[2], "kind": r[3],
+                    "createdAt": r[4], "fileName": r[5] or "",
+                }
+                for r in rows
+            ]
+            return self._send_json(200, {"ok": True, "results": results})
+
+        return self._send_json(404, {"error": "Not found"})
+
+    def _handle_chat_file(self, parsed):
+        """聊天附件下载 / 图片读取（GET /api/chat/file?id=，仅群成员可访问）"""
+        username = self._current_user()
+        if not username:
+            return self._send_json(401, {"error": "请先登录"})
+        qs = parse_qs(parsed.query)
+        try:
+            fid = int((qs.get("id") or ["0"])[0])
+        except ValueError:
+            fid = 0
+        with sqlite3.connect(DB_PATH) as conn:
+            f = conn.execute(
+                "SELECT code, name, mime, stored FROM chat_files WHERE id = ?", (fid,)
+            ).fetchone()
+            if not f:
+                return self._send_json(404, {"error": "文件不存在"})
+            if not self._chat_is_member(conn, f[0], username):
+                return self._send_json(403, {"error": "你不在该群聊中"})
+        path = os.path.join(UPLOAD_DIR, f[3])
+        if not os.path.isfile(path):
+            return self._send_json(404, {"error": "文件已丢失"})
+        size = os.path.getsize(path)
+        mime = f[2] or "application/octet-stream"
+        inline = mime in ("image/png", "image/jpeg", "image/gif", "image/webp")
+        ctype = mime if inline else "application/octet-stream"
+        disp = f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{urlquote(f[1])}"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Disposition", disp)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "private, max-age=600")
+        self.end_headers()
+        with open(path, "rb") as fp:
+            while True:
+                chunk = fp.read(65536)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+
+    def _handle_chat_upload(self, path, username, data):
+        """分片上传：init → chunk（多片）→ finish（落盘 + 发送图片/文件消息）"""
+        now = int(time.time())
+        if path == "/api/chat/upload/init":
+            name = re.sub(r"[\r\n\t]+", " ", str(data.get("name", ""))).strip()
+            name = os.path.basename(name.replace("\\", "/"))[:120] or "file"
+            mime = re.sub(r"[^A-Za-z0-9.+/-]", "", str(data.get("mime", "")))[:100] or "application/octet-stream"
+            try:
+                size = int(data.get("size", 0))
+            except (TypeError, ValueError):
+                size = -1
+            if size <= 0 or size > CHAT_MAX_UPLOAD:
+                return self._send_json(400, {"error": "文件大小需在 1B ~ 10MB 之间"})
+            uid = secrets.token_hex(16)
+            with UPLOAD_LOCK:
+                for k in [k for k, v in UPLOAD_SESSIONS.items() if now - v["created"] > 1800]:
+                    del UPLOAD_SESSIONS[k]
+                if len(UPLOAD_SESSIONS) > 200:
+                    return self._send_json(429, {"error": "上传队列已满，请稍后再试"})
+                UPLOAD_SESSIONS[uid] = {
+                    "username": username, "name": name, "mime": mime, "size": size,
+                    "buf": bytearray(), "index": 0, "created": now,
+                }
+            return self._send_json(200, {"ok": True, "uploadId": uid})
+
+        if path == "/api/chat/upload/chunk":
+            uid = str(data.get("uploadId", ""))
+            try:
+                index = int(data.get("index", -1))
+            except (TypeError, ValueError):
+                index = -1
+            b64 = data.get("data")
+            if not isinstance(b64, str):
+                return self._send_json(400, {"error": "分片数据格式错误"})
+            try:
+                raw = base64.b64decode(b64, validate=True)
+            except Exception:
+                return self._send_json(400, {"error": "分片数据格式错误"})
+            if len(raw) > CHAT_MAX_CHUNK:
+                return self._send_json(400, {"error": "分片过大"})
+            with UPLOAD_LOCK:
+                s = UPLOAD_SESSIONS.get(uid)
+                if not s or s["username"] != username:
+                    return self._send_json(404, {"error": "上传会话不存在或已过期"})
+                if index != s["index"]:
+                    return self._send_json(400, {"error": "分片顺序错误"})
+                if len(s["buf"]) + len(raw) > s["size"]:
+                    return self._send_json(400, {"error": "文件大小超出声明"})
+                s["buf"].extend(raw)
+                s["index"] += 1
+                received = len(s["buf"])
+            return self._send_json(200, {"ok": True, "received": received})
+
+        if path == "/api/chat/upload/finish":
+            uid = str(data.get("uploadId", ""))
+            with UPLOAD_LOCK:
+                s = UPLOAD_SESSIONS.get(uid)
+                if not s or s["username"] != username:
+                    return self._send_json(404, {"error": "上传会话不存在或已过期"})
+                if len(s["buf"]) != s["size"]:
+                    return self._send_json(400, {"error": "文件尚未上传完整"})
+                payload = bytes(s["buf"])
+                meta = {"name": s["name"], "mime": s["mime"], "size": s["size"]}
+                del UPLOAD_SESSIONS[uid]
+            code = normalize_room_code(data.get("code", ""))
+            if not code:
+                return self._send_json(400, {"error": "房间码格式不正确"})
+            text = str(data.get("text", "")).strip()
+            if len(text) > CHAT_MAX_TEXT:
+                return self._send_json(400, {"error": f"消息最长 {CHAT_MAX_TEXT} 字"})
+            try:
+                reply_to = int(data.get("replyTo") or 0)
+            except (TypeError, ValueError):
+                reply_to = 0
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            stored = secrets.token_hex(16)
+            fpath = os.path.join(UPLOAD_DIR, stored)
+            wrote = False
+            try:
+                with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+                    member = self._chat_member(conn, code, username)
+                    if not member:
+                        return self._send_json(403, {"error": "你不在该群聊中"})
+                    if self._chat_is_muted(member, now):
+                        return self._send_json(403, {"error": "你已被禁言，暂时不能发言", "mutedUntil": member["mutedUntil"]})
+                    reply_to = self._chat_reply_target(conn, code, reply_to)
+                    mentions = self._chat_mentions_json(conn, code, data.get("mentions") or [])
+                    with open(fpath, "wb") as fp:
+                        fp.write(payload)
+                    wrote = True
+                    cur = conn.execute(
+                        """INSERT INTO chat_files (code, username, name, mime, size, stored, created_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        (code, username, meta["name"], meta["mime"], meta["size"], stored, now),
+                    )
+                    file_id = cur.lastrowid
+                    kind = "image" if meta["mime"].startswith("image/") else "file"
+                    mid = self._chat_insert_message(
+                        conn, code, username, text, kind, now,
+                        reply_to=reply_to, file_id=file_id, mentions=mentions,
+                    )
+                    msg = self._chat_get_message(conn, mid, code, username)
+                    conn.commit()
+            finally:
+                if not wrote:
+                    try:
+                        os.remove(fpath)
+                    except OSError:
+                        pass
+            return self._send_json(200, {"ok": True, "message": msg})
 
         return self._send_json(404, {"error": "Not found"})
 
     def _handle_chat_post(self, path):
-        """聊天室 POST 接口：join / leave / send / room / me"""
+        """聊天室 POST 接口：me / join / leave / room / announce / pin / member /
+        send / react / recall / upload/*"""
         username = self._current_user()
         if not username:
             return self._send_json(401, {"error": "请先登录"})
@@ -413,6 +916,9 @@ class AuthHandler(BaseHTTPRequestHandler):
                 conn.commit()
             return self._send_json(200, {"ok": True, "avatar": avatar})
 
+        if path.startswith("/api/chat/upload/"):
+            return self._handle_chat_upload(path, username, data)
+
         # 以下接口都需要房间码
         code = normalize_room_code(data.get("code", ""))
         if not code:
@@ -422,7 +928,6 @@ class AuthHandler(BaseHTTPRequestHandler):
             with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
                 room = self._chat_room_dict(conn, code)
                 if not room:
-                    # 房间不存在 → 自动创建并加入
                     default_name = "群聊 " + code
                     conn.execute(
                         "INSERT INTO chat_rooms (code, name, avatar, owner, created_at) VALUES (?, ?, '💬', ?, ?)",
@@ -450,27 +955,52 @@ class AuthHandler(BaseHTTPRequestHandler):
 
         if path == "/api/chat/leave":
             with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
-                if not self._chat_is_member(conn, code, username):
+                member = self._chat_member(conn, code, username)
+                if not member:
                     return self._send_json(403, {"error": "你不在该群聊中"})
+                room = self._chat_room_dict(conn, code)
                 conn.execute(
                     "DELETE FROM chat_members WHERE code = ? AND username = ?", (code, username)
                 )
                 remain = conn.execute(
-                    "SELECT username FROM chat_members WHERE code = ? ORDER BY joined_at ASC, username ASC",
+                    """SELECT username, is_admin FROM chat_members WHERE code = ?
+                       ORDER BY joined_at ASC, username ASC""",
                     (code,),
                 ).fetchall()
                 if not remain:
-                    # 最后一人离开：清掉房间与全部消息
-                    conn.execute("DELETE FROM chat_rooms WHERE code = ?", (code,))
+                    # 最后一人离开：清掉房间、消息、表情回应与附件文件
+                    files = conn.execute(
+                        """SELECT f.id, f.stored FROM chat_files f
+                           JOIN chat_messages g ON g.file_id = f.id WHERE g.code = ?""",
+                        (code,),
+                    ).fetchall()
+                    for _, stored in files:
+                        try:
+                            os.remove(os.path.join(UPLOAD_DIR, stored))
+                        except OSError:
+                            pass
+                    conn.execute("DELETE FROM chat_files WHERE code = ?", (code,))
+                    conn.execute(
+                        "DELETE FROM chat_reactions WHERE message_id IN (SELECT id FROM chat_messages WHERE code = ?)",
+                        (code,),
+                    )
                     conn.execute("DELETE FROM chat_messages WHERE code = ?", (code,))
+                    conn.execute("DELETE FROM chat_rooms WHERE code = ?", (code,))
                 else:
                     self._chat_system_msg(conn, code, username, f"{username} 退出了群聊", now)
-                    room = self._chat_room_dict(conn, code)
                     if room and room["owner"] == username:
+                        # 群主离开：优先移交给最早加入的管理员，其次是普通成员
+                        heirs = [r[0] for r in remain if r[1]] or [r[0] for r in remain]
+                        new_owner = heirs[0]
                         conn.execute(
-                            "UPDATE chat_rooms SET owner = ? WHERE code = ?",
-                            (remain[0][0], code),
+                            "UPDATE chat_rooms SET owner = ? WHERE code = ? AND owner = ?",
+                            (new_owner, code, username),
                         )
+                        conn.execute(
+                            "UPDATE chat_members SET is_admin = 0 WHERE code = ? AND username = ?",
+                            (code, new_owner),
+                        )
+                        self._chat_system_msg(conn, code, new_owner, f"{new_owner} 成为新群主", now)
                 conn.commit()
             return self._send_json(200, {"ok": True})
 
@@ -478,70 +1008,276 @@ class AuthHandler(BaseHTTPRequestHandler):
             with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
                 if not self._chat_is_member(conn, code, username):
                     return self._send_json(403, {"error": "你不在该群聊中"})
+                if not self._chat_can_manage(conn, code, username):
+                    return self._send_json(403, {"error": "只有群主或管理员可以修改群资料"})
                 room = self._chat_room_dict(conn, code)
                 if not room:
                     return self._send_json(404, {"error": "群聊不存在"})
                 changed = []
                 if "name" in data:
-                    name = str(data.get("name", "")).strip()
-                    name = re.sub(r"[\r\n\t]+", " ", name)
+                    name = re.sub(r"[\r\n\t]+", " ", str(data.get("name", "")).strip())
                     if not (1 <= len(name) <= CHAT_MAX_NAME):
                         return self._send_json(400, {"error": f"群名需为 1-{CHAT_MAX_NAME} 个字符"})
                     if name != room["name"]:
-                        conn.execute(
-                            "UPDATE chat_rooms SET name = ? WHERE code = ?", (name, code)
-                        )
-                        self._chat_system_msg(
-                            conn, code, username, f"{username} 将群名修改为「{name}」", now
-                        )
+                        conn.execute("UPDATE chat_rooms SET name = ? WHERE code = ?", (name, code))
+                        self._chat_system_msg(conn, code, username, f"{username} 将群名修改为「{name}」", now)
                         changed.append("name")
                 if "avatar" in data:
                     ok, avatar = normalize_avatar(data.get("avatar", ""))
                     if not ok:
                         return self._send_json(400, {"error": "头像格式不支持或图片过大"})
                     if avatar == "":
-                        avatar = "💬"  # 群头像清空时回退默认
+                        avatar = "💬"
                     if avatar != room["avatar"]:
-                        conn.execute(
-                            "UPDATE chat_rooms SET avatar = ? WHERE code = ?", (avatar, code)
-                        )
-                        self._chat_system_msg(
-                            conn, code, username, f"{username} 更换了群头像", now
-                        )
+                        conn.execute("UPDATE chat_rooms SET avatar = ? WHERE code = ?", (avatar, code))
+                        self._chat_system_msg(conn, code, username, f"{username} 更换了群头像", now)
                         changed.append("avatar")
                 room = self._chat_room_dict(conn, code)
                 conn.commit()
             return self._send_json(200, {"ok": True, "room": room, "changed": changed})
 
-        if path == "/api/chat/send":
+        if path == "/api/chat/announce":
             text = str(data.get("text", "")).strip()
-            if not text:
-                return self._send_json(400, {"error": "消息不能为空"})
-            if len(text) > CHAT_MAX_TEXT:
-                return self._send_json(400, {"error": f"消息最长 {CHAT_MAX_TEXT} 字"})
+            if len(text) > CHAT_MAX_ANNOUNCEMENT:
+                return self._send_json(400, {"error": f"群公告最长 {CHAT_MAX_ANNOUNCEMENT} 字"})
             with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
                 if not self._chat_is_member(conn, code, username):
                     return self._send_json(403, {"error": "你不在该群聊中"})
+                if not self._chat_can_manage(conn, code, username):
+                    return self._send_json(403, {"error": "只有群主或管理员可以发布群公告"})
                 conn.execute(
-                    "UPDATE chat_members SET last_seen = ? WHERE code = ? AND username = ?",
-                    (now, code, username),
+                    "UPDATE chat_rooms SET announcement = ?, announcement_by = ?, announcement_at = ? WHERE code = ?",
+                    (text, username, now, code),
                 )
-                cur = conn.execute(
-                    "INSERT INTO chat_messages (code, username, text, kind, created_at) VALUES (?, ?, ?, 'text', ?)",
-                    (code, username, text, now),
-                )
-                msg_id = cur.lastrowid
-                av = conn.execute(
-                    "SELECT avatar FROM users WHERE username = ?", (username,)
-                ).fetchone()
+                if text:
+                    self._chat_system_msg(conn, code, username, f"{username} 更新了群公告", now)
+                else:
+                    self._chat_system_msg(conn, code, username, f"{username} 清空了群公告", now)
+                room = self._chat_room_dict(conn, code)
                 conn.commit()
-            return self._send_json(200, {
-                "ok": True,
-                "message": {
-                    "id": msg_id, "username": username, "text": text, "kind": "text",
-                    "createdAt": now, "avatar": (av[0] or "") if av else "",
-                },
-            })
+            return self._send_json(200, {"ok": True, "room": room})
+
+        if path == "/api/chat/pin":
+            try:
+                mid = int(data.get("messageId") or 0)
+            except (TypeError, ValueError):
+                mid = -1
+            if mid < 0:
+                return self._send_json(400, {"error": "参数错误"})
+            with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+                if not self._chat_is_member(conn, code, username):
+                    return self._send_json(403, {"error": "你不在该群聊中"})
+                if not self._chat_can_manage(conn, code, username):
+                    return self._send_json(403, {"error": "只有群主或管理员可以置顶消息"})
+                room = self._chat_room_dict(conn, code)
+                if not room:
+                    return self._send_json(404, {"error": "群聊不存在"})
+                if mid == 0:
+                    if room["pinId"]:
+                        conn.execute("UPDATE chat_rooms SET pin_id = 0 WHERE code = ?", (code,))
+                        self._chat_system_msg(conn, code, username, f"{username} 取消了置顶", now)
+                else:
+                    row = conn.execute(
+                        "SELECT kind, deleted FROM chat_messages WHERE id = ? AND code = ?", (mid, code)
+                    ).fetchone()
+                    if not row or row[1]:
+                        return self._send_json(404, {"error": "消息不存在或已撤回"})
+                    if row[0] == "system":
+                        return self._send_json(400, {"error": "系统消息不能置顶"})
+                    conn.execute("UPDATE chat_rooms SET pin_id = ? WHERE code = ?", (mid, code))
+                    self._chat_system_msg(conn, code, username, f"{username} 置顶了一条消息", now)
+                room = self._chat_room_dict(conn, code)
+                pinned = self._chat_get_message(conn, room["pinId"], code, username) if room["pinId"] else None
+                conn.commit()
+            return self._send_json(200, {"ok": True, "room": room, "pinned": pinned})
+
+        if path == "/api/chat/member":
+            action = str(data.get("action", ""))
+            target = str(data.get("target", "")).strip()
+            if not target:
+                return self._send_json(400, {"error": "缺少目标成员"})
+            with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+                me_m = self._chat_member(conn, code, username)
+                if not me_m:
+                    return self._send_json(403, {"error": "你不在该群聊中"})
+                t_m = self._chat_member(conn, code, target)
+                if not t_m:
+                    return self._send_json(404, {"error": "该成员不在群聊中"})
+                if target == me_m["owner"]:
+                    return self._send_json(403, {"error": "不能对群主执行此操作"})
+                if action in ("promote", "demote"):
+                    if not me_m["isOwner"]:
+                        return self._send_json(403, {"error": "只有群主可以设置管理员"})
+                    if target == username:
+                        return self._send_json(400, {"error": "不能对自己操作"})
+                    if action == "promote":
+                        conn.execute(
+                            "UPDATE chat_members SET is_admin = 1 WHERE code = ? AND username = ?",
+                            (code, target),
+                        )
+                        self._chat_system_msg(conn, code, username, f"{username} 将 {target} 设为管理员", now)
+                    else:
+                        conn.execute(
+                            "UPDATE chat_members SET is_admin = 0 WHERE code = ? AND username = ?",
+                            (code, target),
+                        )
+                        self._chat_system_msg(conn, code, username, f"{username} 取消了 {target} 的管理员身份", now)
+                elif action in ("mute", "kick"):
+                    allowed = me_m["isOwner"] or (me_m["isAdmin"] and not t_m["isAdmin"])
+                    if not allowed:
+                        return self._send_json(403, {"error": "没有权限操作该成员"})
+                    if action == "mute":
+                        try:
+                            seconds = int(data.get("seconds"))
+                        except (TypeError, ValueError):
+                            return self._send_json(400, {"error": "禁言时长参数错误"})
+                        if seconds == 0:
+                            conn.execute(
+                                "UPDATE chat_members SET muted_until = 0 WHERE code = ? AND username = ?",
+                                (code, target),
+                            )
+                            self._chat_system_msg(conn, code, username, f"{username} 解除了 {target} 的禁言", now)
+                        elif seconds == -1 or 1 <= seconds <= 365 * 86400:
+                            new_until = -1 if seconds == -1 else now + seconds
+                            conn.execute(
+                                "UPDATE chat_members SET muted_until = ? WHERE code = ? AND username = ?",
+                                (new_until, code, target),
+                            )
+                            if seconds == -1:
+                                label = "永久"
+                            elif seconds >= 86400:
+                                label = f"{seconds // 86400} 天"
+                            elif seconds >= 3600:
+                                label = f"{seconds // 3600} 小时"
+                            else:
+                                label = f"{max(1, seconds // 60)} 分钟"
+                            self._chat_system_msg(conn, code, username, f"{username} 将 {target} 禁言 {label}", now)
+                        else:
+                            return self._send_json(400, {"error": "禁言时长参数错误"})
+                    else:
+                        conn.execute(
+                            "DELETE FROM chat_members WHERE code = ? AND username = ?", (code, target)
+                        )
+                        self._chat_system_msg(conn, code, username, f"{username} 将 {target} 移出了群聊", now)
+                else:
+                    return self._send_json(400, {"error": "未知操作"})
+                conn.commit()
+            return self._send_json(200, {"ok": True})
+
+        if path == "/api/chat/send":
+            text = str(data.get("text", "")).strip()
+            try:
+                file_id = int(data.get("fileId") or 0)
+                reply_to = int(data.get("replyTo") or 0)
+            except (TypeError, ValueError):
+                return self._send_json(400, {"error": "参数错误"})
+            with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+                member = self._chat_member(conn, code, username)
+                if not member:
+                    return self._send_json(403, {"error": "你不在该群聊中"})
+                if self._chat_is_muted(member, now):
+                    return self._send_json(403, {"error": "你已被禁言，暂时不能发言", "mutedUntil": member["mutedUntil"]})
+                if file_id:
+                    # 兼容：先上传后发送（正常走 upload/finish 一步到位）
+                    f = conn.execute(
+                        "SELECT id FROM chat_files WHERE id = ? AND code = ? AND username = ?",
+                        (file_id, code, username),
+                    ).fetchone()
+                    if not f:
+                        return self._send_json(400, {"error": "附件不存在"})
+                    if conn.execute("SELECT 1 FROM chat_messages WHERE file_id = ?", (file_id,)).fetchone():
+                        return self._send_json(400, {"error": "该附件已发送过"})
+                    if len(text) > CHAT_MAX_TEXT:
+                        return self._send_json(400, {"error": f"消息最长 {CHAT_MAX_TEXT} 字"})
+                    frow = conn.execute("SELECT mime FROM chat_files WHERE id = ?", (file_id,)).fetchone()
+                    kind = "image" if (frow and frow[0].startswith("image/")) else "file"
+                else:
+                    if not text:
+                        return self._send_json(400, {"error": "消息不能为空"})
+                    if len(text) > CHAT_MAX_TEXT:
+                        return self._send_json(400, {"error": f"消息最长 {CHAT_MAX_TEXT} 字"})
+                    kind = "text"
+                reply_to = self._chat_reply_target(conn, code, reply_to)
+                mentions = self._chat_mentions_json(conn, code, data.get("mentions") or [])
+                mid = self._chat_insert_message(
+                    conn, code, username, text, kind, now,
+                    reply_to=reply_to, file_id=file_id, mentions=mentions,
+                )
+                msg = self._chat_get_message(conn, mid, code, username)
+                conn.commit()
+            return self._send_json(200, {"ok": True, "message": msg})
+
+        if path == "/api/chat/react":
+            try:
+                mid = int(data.get("messageId") or 0)
+            except (TypeError, ValueError):
+                mid = 0
+            emoji = str(data.get("emoji", ""))
+            if emoji not in CHAT_REACTION_EMOJIS:
+                return self._send_json(400, {"error": "不支持的表情回应"})
+            with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+                if not self._chat_is_member(conn, code, username):
+                    return self._send_json(403, {"error": "你不在该群聊中"})
+                row = conn.execute(
+                    "SELECT kind, deleted FROM chat_messages WHERE id = ? AND code = ?", (mid, code)
+                ).fetchone()
+                if not row or row[1] or row[0] == "system":
+                    return self._send_json(404, {"error": "消息不存在或已撤回"})
+                exists = conn.execute(
+                    "SELECT 1 FROM chat_reactions WHERE message_id = ? AND username = ? AND emoji = ?",
+                    (mid, username, emoji),
+                ).fetchone()
+                if exists:
+                    conn.execute(
+                        "DELETE FROM chat_reactions WHERE message_id = ? AND username = ? AND emoji = ?",
+                        (mid, username, emoji),
+                    )
+                else:
+                    conn.execute(
+                        "INSERT INTO chat_reactions (message_id, username, emoji, created_at) VALUES (?, ?, ?, ?)",
+                        (mid, username, emoji, now),
+                    )
+                conn.execute("UPDATE chat_messages SET updated_at = ? WHERE id = ?", (now, mid))
+                msg = self._chat_get_message(conn, mid, code, username)
+                conn.commit()
+            return self._send_json(200, {"ok": True, "message": msg})
+
+        if path == "/api/chat/recall":
+            try:
+                mid = int(data.get("messageId") or 0)
+            except (TypeError, ValueError):
+                mid = 0
+            with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+                me_m = self._chat_member(conn, code, username)
+                if not me_m:
+                    return self._send_json(403, {"error": "你不在该群聊中"})
+                row = conn.execute(
+                    "SELECT username, kind, deleted, file_id FROM chat_messages WHERE id = ? AND code = ?",
+                    (mid, code),
+                ).fetchone()
+                if not row:
+                    return self._send_json(404, {"error": "消息不存在"})
+                if row[1] == "system":
+                    return self._send_json(400, {"error": "系统消息不能撤回"})
+                if row[2]:
+                    return self._send_json(200, {"ok": True, "message": self._chat_get_message(conn, mid, code, username)})
+                can_manage = me_m["isOwner"] or me_m["isAdmin"]
+                if row[0] != username and not can_manage:
+                    return self._send_json(403, {"error": "只能撤回自己的消息"})
+                conn.execute(
+                    "UPDATE chat_messages SET deleted = 1, updated_at = ?, text = '' WHERE id = ?",
+                    (now, mid),
+                )
+                if row[3]:
+                    self._chat_delete_file(conn, row[3])
+                    conn.execute("UPDATE chat_messages SET file_id = 0 WHERE id = ?", (mid,))
+                conn.execute(
+                    "UPDATE chat_rooms SET pin_id = 0 WHERE code = ? AND pin_id = ?", (code, mid)
+                )
+                conn.execute("DELETE FROM chat_reactions WHERE message_id = ?", (mid,))
+                msg = self._chat_get_message(conn, mid, code, username)
+                conn.commit()
+            return self._send_json(200, {"ok": True, "message": msg})
 
         return self._send_json(404, {"error": "Not found"})
 
@@ -562,6 +1298,8 @@ class AuthHandler(BaseHTTPRequestHandler):
                         conn.commit()
                     return self._send_json(200, {"loggedIn": False})
                 return self._send_json(200, {"loggedIn": True, "username": row[0]})
+        if parsed.path == "/api/chat/file":
+            return self._handle_chat_file(parsed)
         if parsed.path.startswith("/api/chat/"):
             return self._handle_chat_get(parsed)
         return self._send_json(404, {"error": "Not found"})
