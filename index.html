@@ -6358,11 +6358,11 @@ button, input, textarea { font: inherit; color: inherit; }
       <div class="join-card">
         <h2>加入 / 创建群聊</h2>
         <p class="sub">输入房间码，把当前账号拉进这个群聊；房间还不存在时会自动创建。</p>
-        <form id="joinForm" class="join-row">
+        <div id="joinForm" class="join-row">
           <input id="codeInput" type="text" maxlength="12" placeholder="输入房间码，如 A1B2C3" autocomplete="off" spellcheck="false">
-          <button class="btn primary" type="submit">加入群聊</button>
+          <button class="btn primary" type="button" id="joinBtn">加入群聊</button>
           <button class="btn ghost" type="button" id="randomBtn" title="生成随机房间码并创建群聊">🎲 随机创建</button>
-        </form>
+        </div>
         <p class="join-msg" id="joinMsg"></p>
       </div>
       <div class="rooms-head">
@@ -6386,10 +6386,10 @@ button, input, textarea { font: inherit; color: inherit; }
     </header>
     <div class="msgs" id="msgs"></div>
     <button id="newMsgBtn" class="new-msg-btn" type="button" hidden>有新消息 ↓</button>
-    <form class="composer" id="composer">
+    <div class="composer" id="composer">
       <textarea id="msgInput" rows="1" maxlength="2000" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
-      <button class="btn primary" id="sendBtn" type="submit">发送</button>
-    </form>
+      <button class="btn primary" id="sendBtn" type="button">发送</button>
+    </div>
   </section>
 </div>
 
@@ -7063,11 +7063,16 @@ button, input, textarea { font: inherit; color: inherit; }
 
   $('profileBtn').addEventListener('click', function () { openModal('profile', '我的头像'); });
 
-  $('joinForm').addEventListener('submit', function (e) {
-    e.preventDefault();
+  // 注意：沙箱 iframe 没有 allow-forms，原生表单提交会被浏览器直接拦掉
+  // （submit 事件都不会触发），所以这里不用 <form>，改由按钮 click / 输入框 Enter 触发
+  function doJoin() {
     var code = $('codeInput').value.trim().toUpperCase().replace(/\s+/g, '');
     if (!CODE_RE.test(code)) { setJoinMsg('房间码需为 4-12 位字母或数字'); return; }
     joinRoom(code);
+  }
+  $('joinBtn').addEventListener('click', doJoin);
+  $('codeInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); doJoin(); }
   });
   $('randomBtn').addEventListener('click', function () {
     var code = '';
@@ -7084,10 +7089,7 @@ button, input, textarea { font: inherit; color: inherit; }
     if (e.target === $('modalBackdrop')) closeModal();
   });
 
-  $('composer').addEventListener('submit', function (e) {
-    e.preventDefault();
-    sendMessage();
-  });
+  $('sendBtn').addEventListener('click', sendMessage);
   $('msgInput').addEventListener('input', function () { autoResize(this); });
   $('msgInput').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -7167,6 +7169,13 @@ button, input, textarea { font: inherit; color: inherit; }
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v2.2.2',
+    date: '2026-12-18 19:48',
+    notes: [
+      '修复在线聊天室「输入房间码后没反应」：沙箱 iframe 不含 allow-forms，原生 form 提交会被浏览器直接拦截；加入群聊与发送消息改为按钮 click / Enter 键直接触发，不再依赖 form submit',
+    ],
+  },
   {
     version: 'v2.2.1',
     date: '2026-12-18 19:46',
