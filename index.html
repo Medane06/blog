@@ -778,7 +778,56 @@ canvas#ambientDust {
 }
 .view { position: relative; z-index: 1; }
 
-#luckyBtn:hover, #cmdTriggerBtn:hover { border-color: var(--accent); color: var(--accent); }
+#luckyBtn:hover, #cmdTriggerBtn:hover, #authTriggerBtn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* 登录弹窗（仅点击登录按钮时打开） */
+.auth-backdrop {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(0, 0, 0, .55); backdrop-filter: blur(6px);
+  display: none; align-items: center; justify-content: center; padding: 16px;
+}
+.auth-backdrop.open { display: flex; }
+.auth-modal {
+  width: 100%; max-width: 360px; background: var(--card, #141418);
+  color: var(--ink, #f4f4f6); border: 1px solid var(--line, rgba(255,255,255,.12));
+  border-radius: 16px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,.45);
+}
+.auth-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.auth-title { font-size: 17px; font-weight: 600; margin: 0; }
+.auth-close {
+  background: none; border: none; color: var(--muted, #9aa0a6);
+  font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 6px;
+}
+.auth-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.auth-tab {
+  flex: 1; padding: 7px 0; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.12));
+  background: transparent; color: var(--muted, #9aa0a6); cursor: pointer; font-size: 13px;
+}
+.auth-tab.active {
+  background: var(--accent, #f59e0b); color: #111; border-color: transparent; font-weight: 600;
+}
+.auth-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.auth-field label { font-size: 12px; color: var(--muted, #9aa0a6); }
+.auth-field input {
+  padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.14));
+  background: var(--bg, #0d0d10); color: var(--ink, #f4f4f6); font-size: 14px; outline: none;
+}
+.auth-field input:focus { border-color: var(--accent, #f59e0b); }
+.auth-msg { min-height: 18px; font-size: 12px; color: #f87171; margin-bottom: 10px; }
+.auth-submit {
+  width: 100%; padding: 10px; border-radius: 9px; border: none; cursor: pointer;
+  background: var(--accent, #f59e0b); color: #111; font-size: 14px; font-weight: 600;
+}
+.auth-submit:disabled { opacity: .6; cursor: not-allowed; }
+.auth-logged { display: flex; flex-direction: column; gap: 14px; }
+.auth-user-card {
+  padding: 12px; border-radius: 10px; background: var(--bg, #0d0d10);
+  border: 1px solid var(--line, rgba(255,255,255,.1)); font-size: 14px;
+}
+.auth-logout {
+  width: 100%; padding: 9px; border-radius: 9px; border: 1px solid var(--line, rgba(255,255,255,.16));
+  background: transparent; color: var(--ink, #f4f4f6); cursor: pointer; font-size: 13px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   canvas#ambientDust, .route-beam, .card-cover-sheen { display: none !important; }
@@ -6036,6 +6085,13 @@ $("btnSellAll").addEventListener("click", function(){
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.1',
+    date: '2026-12-18 18:45',
+    notes: [
+      '新增后端账号登录/注册功能（server.py + SQLite + HttpOnly Cookie 会话）：主页顶栏新增「🔐 登录」按钮，进入页面不主动弹窗，点击按钮后按需打开登录/注册窗口',
+    ],
+  },
+  {
     version: 'v2.0',
     date: '2026-12-18 13:53',
     notes: [
@@ -6733,6 +6789,7 @@ function renderHome() {
       '<div class="head-actions">' +
         '<button class="btn head-log" id="cmdTriggerBtn" type="button" title="快速搜索项目 (Ctrl+K 或 /)">🔍 搜索</button>' +
         '<button class="btn head-log" id="luckyBtn" type="button" title="手气不错：随机打开一个实验">🎲 随机</button>' +
+        '<button class="btn head-log" id="authTriggerBtn" type="button" title="账号登录">🔐 登录</button>' +
         '<button class="btn theme-btn" id="themeToggle" type="button" aria-label="切换深浅主题">' +
           '<span class="theme-ico" id="themeIco" aria-hidden="true">' +
             '<svg class="ico-sun" viewBox="0 0 24 24">' +
@@ -7562,6 +7619,161 @@ window.addEventListener('message', function (e) {
 });
 
 /* ===== 首次加载：不触发 hashchange，直接按当前 hash 渲染 ===== */
+/* ===== 后端登录弹窗（进入不弹窗，仅点击按钮触发） ===== */
+(function initAuthModal() {
+  var backdrop = document.createElement('div');
+  backdrop.className = 'auth-backdrop';
+  backdrop.id = 'authBackdrop';
+  backdrop.innerHTML =
+    '<div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">' +
+      '<div class="auth-head">' +
+        '<h2 class="auth-title" id="authModalTitle">账号登录</h2>' +
+        '<button class="auth-close" id="authCloseBtn" type="button" aria-label="关闭">&times;</button>' +
+      '</div>' +
+      '<div id="authFormWrap">' +
+        '<div class="auth-tabs">' +
+          '<button class="auth-tab active" data-mode="login" type="button">登录</button>' +
+          '<button class="auth-tab" data-mode="register" type="button">注册</button>' +
+        '</div>' +
+        '<form id="authForm">' +
+          '<div class="auth-field">' +
+            '<label for="authUser">用户名（2-24 位）</label>' +
+            '<input id="authUser" type="text" autocomplete="username" required minlength="2" maxlength="24">' +
+          '</div>' +
+          '<div class="auth-field">' +
+            '<label for="authPass">密码（4-64 位）</label>' +
+            '<input id="authPass" type="password" autocomplete="current-password" required minlength="4" maxlength="64">' +
+          '</div>' +
+          '<div class="auth-msg" id="authMsg"></div>' +
+          '<button class="auth-submit" id="authSubmitBtn" type="submit">登录</button>' +
+        '</form>' +
+      '</div>' +
+      '<div id="authLoggedWrap" class="auth-logged" style="display:none">' +
+        '<div class="auth-user-card">当前已登录：<strong id="authCurrentUser"></strong></div>' +
+        '<button class="auth-logout" id="authLogoutBtn" type="button">退出登录</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(backdrop);
+
+  var currentUser = null;
+  var mode = 'login';
+  var formWrap = document.getElementById('authFormWrap');
+  var loggedWrap = document.getElementById('authLoggedWrap');
+  var msgEl = document.getElementById('authMsg');
+  var submitBtn = document.getElementById('authSubmitBtn');
+  var titleEl = document.getElementById('authModalTitle');
+  var userInput = document.getElementById('authUser');
+  var passInput = document.getElementById('authPass');
+
+  function syncTriggerBtn() {
+    var btn = document.getElementById('authTriggerBtn');
+    if (!btn) return;
+    if (currentUser) {
+      btn.textContent = '👤 ' + currentUser;
+      btn.title = '已登录：' + currentUser + '（点击管理）';
+    } else {
+      btn.textContent = '🔐 登录';
+      btn.title = '账号登录';
+    }
+  }
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    msgEl.textContent = '';
+    var isReg = mode === 'register';
+    titleEl.textContent = isReg ? '注册账号' : '账号登录';
+    submitBtn.textContent = isReg ? '注册并登录' : '登录';
+    passInput.autocomplete = isReg ? 'new-password' : 'current-password';
+    backdrop.querySelectorAll('.auth-tab').forEach(function (t) {
+      t.classList.toggle('active', t.getAttribute('data-mode') === mode);
+    });
+  }
+
+  function openModal() {
+    msgEl.textContent = '';
+    if (currentUser) {
+      titleEl.textContent = '账号信息';
+      formWrap.style.display = 'none';
+      loggedWrap.style.display = 'flex';
+      document.getElementById('authCurrentUser').textContent = currentUser;
+    } else {
+      formWrap.style.display = 'block';
+      loggedWrap.style.display = 'none';
+      setMode(mode);
+      setTimeout(function () { userInput.focus(); }, 30);
+    }
+    backdrop.classList.add('open');
+  }
+
+  function closeModal() {
+    backdrop.classList.remove('open');
+  }
+
+  document.addEventListener('click', function (e) {
+    var trigger = e.target && e.target.closest ? e.target.closest('#authTriggerBtn') : null;
+    if (trigger) openModal();
+  });
+  document.getElementById('authCloseBtn').addEventListener('click', closeModal);
+  backdrop.addEventListener('click', function (e) {
+    if (e.target === backdrop) closeModal();
+  });
+  backdrop.querySelectorAll('.auth-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      setMode(tab.getAttribute('data-mode'));
+    });
+  });
+
+  document.getElementById('authForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    msgEl.textContent = '';
+    submitBtn.disabled = true;
+    fetch(mode === 'register' ? '/api/register' : '/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: userInput.value.trim(), password: passInput.value })
+    })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          msgEl.textContent = (res.data && res.data.error) || '操作失败，请重试';
+          return;
+        }
+        currentUser = res.data.username;
+        passInput.value = '';
+        syncTriggerBtn();
+        closeModal();
+      })
+      .catch(function () {
+        msgEl.textContent = '无法连接后端服务（请确认 server.py 与 Nginx /api/ 代理已启动）';
+      })
+      .finally(function () { submitBtn.disabled = false; });
+  });
+
+  document.getElementById('authLogoutBtn').addEventListener('click', function () {
+    fetch('/api/logout', { method: 'POST' })
+      .finally(function () {
+        currentUser = null;
+        syncTriggerBtn();
+        closeModal();
+      });
+  });
+
+  // 静默检查登录态，不弹窗
+  fetch('/api/me')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (d && d.loggedIn && d.username) {
+        currentUser = d.username;
+        syncTriggerBtn();
+      }
+    })
+    .catch(function () {});
+
+  window.addEventListener('hashchange', function () {
+    setTimeout(syncTriggerBtn, 0);
+  });
+})();
+
 handleRouteChange();
 </script>
 </body>
