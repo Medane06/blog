@@ -2913,6 +2913,965 @@ $("btnSellAll").addEventListener("click", function(){
 </template>
 <!-- ===== DAILY-SAYING TEMPLATE END ===== -->
 
+<!-- ===== KLINE-STUDY TEMPLATE START ===== -->
+<template id="project-kline-study">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>K线学习实验室</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #111827;
+    --panel-2: #161f31;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-hi: rgba(255, 255, 255, 0.16);
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --accent-dim: rgba(56, 189, 248, 0.14);
+    --amber: #f59e0b;
+    --up: #ef4444;
+    --up-dim: rgba(239, 68, 68, 0.15);
+    --down: #10b981;
+    --down-dim: rgba(16, 185, 129, 0.15);
+  }
+  body.intl-colors {
+    --up: #10b981;
+    --up-dim: rgba(16, 185, 129, 0.15);
+    --down: #ef4444;
+    --down-dim: rgba(239, 68, 68, 0.15);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+
+  /* 顶部导航栏 */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 20px;
+    background: rgba(11, 15, 23, 0.9);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .brand-badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: var(--accent-dim); color: var(--accent); font-weight: 600;
+  }
+  .tabs { display: flex; gap: 6px; background: var(--panel); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+  .tab-btn {
+    padding: 6px 14px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--muted);
+    transition: all .15s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { background: var(--accent-dim); color: var(--accent); }
+
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .color-toggle {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+  }
+  .color-toggle:hover { border-color: var(--border-hi); }
+  .dot-up { width: 8px; height: 8px; border-radius: 2px; background: var(--up); display: inline-block; }
+  .dot-down { width: 8px; height: 8px; border-radius: 2px; background: var(--down); display: inline-block; }
+
+  /* 主容器 */
+  .container { max-width: 1180px; margin: 0 auto; padding: 20px; }
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* 筛选栏 */
+  .filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+    transition: all .15s;
+  }
+  .chip:hover { color: var(--text); border-color: var(--border-hi); }
+  .chip.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  .progress-pill { font-size: 12px; color: var(--muted); }
+  .progress-pill strong { color: var(--accent); }
+
+  /* 形态库双栏布局 */
+  .patterns-layout { display: grid; grid-template-columns: 1fr 400px; gap: 18px; align-items: start; }
+  @media (max-width: 960px) { .patterns-layout { grid-template-columns: 1fr; } }
+
+  .pattern-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .pattern-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; text-align: left; transition: all .15s; position: relative;
+  }
+  .pattern-card:hover { border-color: var(--border-hi); transform: translateY(-1px); }
+  .pattern-card.active { border-color: var(--accent); background: var(--panel-2); box-shadow: 0 0 0 1px var(--accent-dim); }
+  .pattern-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; }
+  .pattern-name { font-size: 14px; font-weight: 700; }
+  .bias-tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 600; white-space: nowrap; }
+  .bias-bull { background: var(--up-dim); color: var(--up); }
+  .bias-bear { background: var(--down-dim); color: var(--down); }
+  .bias-neutral { background: rgba(245, 158, 11, 0.15); color: var(--amber); }
+  .pattern-svg-box {
+    height: 92px; background: rgba(0, 0, 0, 0.25); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; margin-bottom: 8px;
+  }
+  .pattern-brief { font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mastered-badge {
+    position: absolute; bottom: 10px; right: 10px; font-size: 11px; color: #34d399; font-weight: 600;
+  }
+
+  /* 详情面板 */
+  .detail-panel {
+    position: sticky; top: 72px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+  }
+  .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+  .detail-title { font-size: 18px; font-weight: 700; }
+  .detail-en { font-size: 12px; color: var(--muted); }
+  .detail-svg {
+    background: #080c13; border: 1px solid var(--border); border-radius: 10px;
+    height: 170px; display: flex; align-items: center; justify-content: center; margin-bottom: 14px;
+    position: relative;
+  }
+  .detail-block { margin-bottom: 12px; }
+  .detail-block h4 { font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+  .detail-block p, .detail-block li { font-size: 13px; color: #d1d5db; }
+  .detail-block ul { padding-left: 18px; }
+  .btn-master {
+    width: 100%; padding: 9px 14px; border-radius: 9px; font-size: 13px; font-weight: 600;
+    background: var(--panel-2); border: 1px solid var(--border-hi); color: var(--text);
+    transition: all .15s; margin-top: 4px;
+  }
+  .btn-master.done { background: rgba(16, 185, 129, 0.16); border-color: #10b981; color: #34d399; }
+
+  /* 决策推演模块 */
+  .sim-layout { display: grid; grid-template-columns: 1fr 340px; gap: 18px; align-items: start; }
+  @media (max-width: 960px) { .sim-layout { grid-template-columns: 1fr; } }
+  .chart-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+  }
+  .chart-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+  .chart-title { font-size: 15px; font-weight: 700; }
+  .chart-tools { display: flex; gap: 8px; align-items: center; }
+  .mini-btn {
+    padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .mini-btn.on { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+  canvas#simCanvas { width: 100%; height: 360px; display: block; background: #080c13; border-radius: 10px; border: 1px solid var(--border); }
+
+  .sim-side { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  .sim-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .sim-context { font-size: 13px; color: #d1d5db; background: rgba(255,255,255,0.03); padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); margin-bottom: 14px; }
+  .action-group { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .act-btn {
+    padding: 10px 6px; border-radius: 9px; font-size: 13px; font-weight: 700;
+    border: 1px solid var(--border); transition: all .15s;
+  }
+  .act-long { background: var(--up-dim); color: var(--up); border-color: rgba(239,68,68,0.3); }
+  .act-short { background: var(--down-dim); color: var(--down); border-color: rgba(16,185,129,0.3); }
+  .act-wait { background: rgba(245,158,11,0.12); color: var(--amber); border-color: rgba(245,158,11,0.3); }
+  .act-btn:hover:not(:disabled) { filter: brightness(1.15); transform: translateY(-1px); }
+  .act-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .act-btn.chosen { outline: 2px solid #fff; }
+
+  .sim-feedback {
+    padding: 12px; border-radius: 10px; font-size: 13px; margin-bottom: 12px; display: none;
+  }
+  .sim-feedback.show { display: block; }
+  .sim-feedback.ok { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); }
+  .sim-feedback.bad { background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35); }
+  .sim-next {
+    width: 100%; padding: 9px; border-radius: 9px; font-size: 13px; font-weight: 600;
+    background: var(--accent); color: #071019; display: none;
+  }
+  .sim-next.show { display: block; }
+
+  /* 知识体系模块 */
+  .knowledge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .k-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+  }
+  .k-card h3 { font-size: 16px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .k-card p, .k-card li { font-size: 13px; color: #d1d5db; }
+  .k-card ul { padding-left: 18px; margin-top: 6px; }
+  .k-card li { margin-bottom: 5px; }
+  .anatomy-box {
+    display: flex; gap: 14px; align-items: center; margin-top: 10px;
+    background: #080c13; padding: 12px; border-radius: 10px; border: 1px solid var(--border);
+  }
+  .anatomy-info { flex: 1; font-size: 12px; color: var(--muted); }
+  .anatomy-info strong { color: var(--accent); display: block; margin-bottom: 4px; font-size: 13px; }
+  .anatomy-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ana-btn {
+    padding: 4px 8px; border-radius: 6px; font-size: 11px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+  }
+  .ana-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  .rule-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+  .rule-table th, .rule-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+  .rule-table th { color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>🕯️ K线学习实验室</span>
+      <span class="brand-badge">离线交互版</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="patterns">📐 形态图鉴</button>
+      <button class="tab-btn" data-tab="simulator">🎯 决策推演</button>
+      <button class="tab-btn" data-tab="knowledge">📘 核心知识</button>
+    </nav>
+    <div class="topbar-right">
+      <button class="color-toggle" id="colorToggle" title="切换A股红涨绿跌 / 国际绿涨红跌">
+        <span class="dot-up"></span>涨 <span class="dot-down"></span>跌
+        <span id="colorLabel">红涨绿跌</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 模块一：形态图鉴 -->
+    <section class="section active" id="sec-patterns">
+      <div class="filter-bar">
+        <div class="chips" id="patternFilters">
+          <button class="chip active" data-cat="all">全部形态</button>
+          <button class="chip" data-cat="bull">看涨反转</button>
+          <button class="chip" data-cat="bear">看跌反转</button>
+          <button class="chip" data-cat="neutral">中继 / 变盘</button>
+        </div>
+        <div class="progress-pill">已掌握：<strong id="masterCount">0</strong> / <span id="totalCount">0</span></div>
+      </div>
+      <div class="patterns-layout">
+        <div class="pattern-grid" id="patternGrid"></div>
+        <aside class="detail-panel" id="detailPanel"></aside>
+      </div>
+    </section>
+
+    <!-- 模块二：决策推演 -->
+    <section class="section" id="sec-simulator">
+      <div class="sim-layout">
+        <div class="chart-card">
+          <div class="chart-toolbar">
+            <div class="chart-title" id="simTitle">实战情景 #1</div>
+            <div class="chart-tools">
+              <button class="mini-btn on" id="toggleMaBtn">均线 MA5/10</button>
+              <button class="mini-btn on" id="toggleSrBtn">关键位</button>
+              <button class="mini-btn" id="resetSimBtn">重置战绩</button>
+            </div>
+          </div>
+          <canvas id="simCanvas" width="760" height="360"></canvas>
+        </div>
+        <aside class="sim-side">
+          <div class="sim-meta">
+            <span id="simProgress">第 1 / 10 题</span>
+            <span>胜率：<strong id="simScore" style="color:var(--accent)">0%</strong></span>
+          </div>
+          <div class="sim-context" id="simContext"></div>
+          <div class="action-group">
+            <button class="act-btn act-long" data-act="long">📈 做多买入</button>
+            <button class="act-btn act-wait" data-act="wait">⏸️ 观望等待</button>
+            <button class="act-btn act-short" data-act="short">📉 做空卖出</button>
+          </div>
+          <div class="sim-feedback" id="simFeedback"></div>
+          <button class="sim-next" id="simNextBtn">下一题 →</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 模块三：核心知识 -->
+    <section class="section" id="sec-knowledge">
+      <div class="knowledge-grid">
+        <div class="k-card">
+          <h3>🕯️ 单根K线结构解剖</h3>
+          <p>K线记录了一个周期内的四个核心价格（OHLC），点击下方按钮高亮查看各部位含义：</p>
+          <div class="anatomy-box">
+            <svg id="anaSvg" width="90" height="140" viewBox="0 0 90 140"></svg>
+            <div class="anatomy-info">
+              <strong id="anaTitle">点击部位查看解析</strong>
+              <span id="anaDesc">一根完整的K线由「上影线、实体、下影线」组成，直接反映该周期内多空双方的争夺结果。</span>
+              <div class="anatomy-btns">
+                <button class="ana-btn active" data-part="body">实体</button>
+                <button class="ana-btn" data-part="upper">上影线</button>
+                <button class="ana-btn" data-part="lower">下影线</button>
+                <button class="ana-btn" data-part="ohlc">四价关系</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="k-card">
+          <h3>📊 量价关系六大铁律</h3>
+          <p>K线是价格的表象，成交量才是资金的真实投票。无量配合的形态往往是假信号。</p>
+          <table class="rule-table">
+            <thead><tr><th>量价组合</th><th>市场含义</th><th>参考决策</th></tr></thead>
+            <tbody>
+              <tr><td>放量上涨</td><td>买盘踊跃，资金推升</td><td>顺势持有或回踩跟进</td></tr>
+              <tr><td>缩量回调</td><td>获利盘清洗，惜售明显</td><td>上升趋势中的良性买点</td></tr>
+              <tr><td>放量滞涨</td><td>高位巨量换手但涨不动</td><td>主力派发嫌疑，警惕见顶</td></tr>
+              <tr><td>缩量阴跌</td><td>缺乏承接盘，买气涣散</td><td>切忌盲目抄底，等放量止跌</td></tr>
+              <tr><td>底部放量阳</td><td>空头力竭，新资金介入</td><td>配合反转K线关注右侧机会</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="k-card">
+          <h3>⏱️ 多周期共振原则</h3>
+          <ul>
+            <li><strong>大周期定方向</strong>：先看周线 / 日线处于上升通道、下跌通道还是箱体震荡，不逆大势重仓。</li>
+            <li><strong>中周期找位置</strong>：在日线或4小时图上标出前高阻力、前低支撑、趋势线与均线密集区。</li>
+            <li><strong>小周期找买点</strong>：价格到达关键位后，切到15分钟/1小时等待锤子线、吞没等触发信号入场，大幅缩小止损空间。</li>
+          </ul>
+        </div>
+
+        <div class="k-card">
+          <h3>🛡️ 交易决策与风控清单</h3>
+          <ul>
+            <li><strong>位置优先于形态</strong>：同样的“锤子线”，在连续暴跌后的支撑位才有效；在半山腰震荡区出现几乎无意义。</li>
+            <li><strong>先算止损，再算盈利</strong>：下单前先确定形态失效位（如吞没阳线最低点下方），单笔亏损控制在总资金的 1%~2%。</li>
+            <li><strong>盈亏比原则</strong>：潜在盈利空间 / 止损空间 ≥ 2:1 才值得出手，避免赚小钱亏大钱。</li>
+            <li><strong>等待收盘确认</strong>：盘中未收盘的K线随时可能变成“长上影”或“假突破”，尽量以收盘价确认信号。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ===== 持久化状态（主站垫片自动隔离 localStorage） ===== */
+  const STORE_KEY = 'state_v1';
+  let state = { intlColors: false, mastered: [], simIndex: 0, simCorrect: 0, simDone: 0 };
+  try {
+    const saved = localStorage.getItem(STORE_KEY);
+    if (saved) state = Object.assign(state, JSON.parse(saved));
+  } catch (e) {}
+  function saveState() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  /* ===== 涨跌配色切换 ===== */
+  const colorToggle = document.getElementById('colorToggle');
+  const colorLabel = document.getElementById('colorLabel');
+  function applyColors() {
+    document.body.classList.toggle('intl-colors', !!state.intlColors);
+    colorLabel.textContent = state.intlColors ? '绿涨红跌' : '红涨绿跌';
+    renderPatternGrid();
+    renderDetail();
+    drawSimChart();
+    drawAnatomy(currentAnaPart);
+  }
+  colorToggle.addEventListener('click', function () {
+    state.intlColors = !state.intlColors;
+    saveState();
+    applyColors();
+  });
+
+  function upColor() { return state.intlColors ? '#10b981' : '#ef4444'; }
+  function downColor() { return state.intlColors ? '#ef4444' : '#10b981'; }
+
+  /* ===== 顶部 Tab 切换 ===== */
+  document.querySelectorAll('.tab-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+      document.querySelectorAll('.section').forEach(function (s) { s.classList.remove('active'); });
+      btn.classList.add('active');
+      document.getElementById('sec-' + btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'simulator') drawSimChart();
+    });
+  });
+
+  /* ===== 模块一：K线形态库数据 ===== */
+  // candles: [open, high, low, close] 归一化 0~100（100在顶部）
+  const PATTERNS = [
+    {
+      id: 'hammer', name: '锤子线', en: 'Hammer', cat: 'bull', bias: '看涨反转',
+      brief: '出现在下跌末端，下影线至少为实体两倍，买盘强力承接。',
+      candles: [[58,64,45,50],[46,50,32,36],[34,37,12,35]],
+      trend: 'down',
+      features: '实体较小（可阳可阴，阳线更强），几乎无上影线，下影线长度 ≥ 实体的 2 倍。',
+      psychology: '开盘后空头惯性砸盘创出新低，但低位涌入大量买盘将价格一路推回开盘价附近，空头动能衰竭。',
+      decision: '次日若高开或收阳确认（站上锤子线实体上方），可轻仓试多；止损设在锤子线最低点下方。'
+    },
+    {
+      id: 'hanging-man', name: '上吊线', en: 'Hanging Man', cat: 'bear', bias: '看跌预警',
+      brief: '形态同锤子线，但出现在高位上涨末端，暗示多头承接吃力。',
+      candles: [[30,45,28,43],[45,62,43,60],[63,66,35,62]],
+      trend: 'up',
+      features: '出现在明显上涨之后，实体小、下影线长，上影线极短或没有。',
+      psychology: '高位盘中曾出现剧烈抛压导致深幅下探，虽被拉回但已暴露主力试探出货或获利盘松动。',
+      decision: '单根上吊线不直接做空，需等次日收阴且跌破上吊线实体或最低点确认后再离场/做空。'
+    },
+    {
+      id: 'inverted-hammer', name: '倒锤子线', en: 'Inverted Hammer', cat: 'bull', bias: '看涨反转',
+      brief: '下跌末端出现长上影小实体，多头尝试反攻的试盘信号。',
+      candles: [[65,68,48,50],[48,50,30,33],[28,58,26,32]],
+      trend: 'down',
+      features: '位于下降趋势底部，实体小，上影线 ≥ 实体 2 倍，下影线极短。',
+      psychology: '多头盘中一度大幅拉升测试上方抛压，虽遇阻回落但未创新低，表明已有资金开始活跃。',
+      decision: '必须等待次日出现放量阳线（最好高开高走）确认，止损放在倒锤子线最低点下方。'
+    },
+    {
+      id: 'shooting-star', name: '流星线 / 射击之星', en: 'Shooting Star', cat: 'bear', bias: '看跌反转',
+      brief: '上涨高位出现长上影小实体，冲高回落，上方抛压沉重。',
+      candles: [[32,48,30,46],[48,65,46,63],[66,92,62,64]],
+      trend: 'up',
+      features: '处于上涨趋势顶部，常伴随向上跳空，长上影线 ≥ 实体 2 倍，实体位于全天最底端。',
+      psychology: '多头全力冲高后遭遇巨量抛盘砸回开盘价附近，形成大量高位套牢盘，多头士气受挫。',
+      decision: '若伴随天量成交，次日跌破流星线低点可果断止盈或做空，止损设在流星线最高点上方。'
+    },
+    {
+      id: 'doji', name: '长腿十字星', en: 'Long-Legged Doji', cat: 'neutral', bias: '变盘信号',
+      brief: '开盘价与收盘价几乎重合，上下影线很长，多空激烈博弈后暂成平局。',
+      candles: [[40,54,38,52],[54,68,52,65],[66,88,42,66]],
+      trend: 'up',
+      features: '实体呈一条水平线（开盘≈收盘），上下影线都明显拉长，代表日内振幅巨大。',
+      psychology: '多空双方在关键位置激烈交火，最终谁也没能彻底压倒对方，原有趋势的惯性被打破。',
+      decision: '十字星本身不指明方向，需结合所处位置（高位/低位）及次日K线突破方向顺势跟随。'
+    },
+    {
+      id: 'bull-engulf', name: '看涨吞没', en: 'Bullish Engulfing', cat: 'bull', bias: '强力看涨',
+      brief: '一根大阳线将前一根阴线实体完全包裹，多头强势反包。',
+      candles: [[68,72,50,53],[52,55,34,36],[32,68,30,66]],
+      trend: 'down',
+      features: '下跌后先收中/小阴线，次日收出大阳线，阳线实体完全吞没前一日阴线实体（含影线更佳）。',
+      psychology: '次日低开或下探后买盘爆发，不仅收复前日全部失地，还让追空者全部被套，反转意愿极强。',
+      decision: '吞没阳线放量时可靠性极高，可在阳线收盘或次日微幅回踩时买入，止损放在两根K线最低点下方。'
+    },
+    {
+      id: 'bear-engulf', name: '看跌吞没', en: 'Bearish Engulfing', cat: 'bear', bias: '强力看跌',
+      brief: '高位一根大阴线将前一根阳线实体完全吞没，空头全面接管。',
+      candles: [[34,52,32,50],[52,68,50,66],[70,72,32,35]],
+      trend: 'up',
+      features: '上涨后先收阳线，次日高开低走或直接砸出大阴线，实体完全覆盖前一日阳线实体。',
+      psychology: '多头在次日冲高无力后遭遇集中抛售，收盘跌破前日启动点，追涨资金悉数被套。',
+      decision: '极强的见顶信号，持仓者应果断减仓或离场；激进者可逢反弹做空，止损设在阴线最高点上方。'
+    },
+    {
+      id: 'morning-star', name: '早晨之星', en: 'Morning Star', cat: 'bull', bias: '经典见底',
+      brief: '大阴线 + 底部小星线 + 大阳线，三根K线构成经典底部反转结构。',
+      candles: [[75,78,42,45],[38,43,26,33],[40,74,38,72]],
+      trend: 'down',
+      features: '第一根长阴延续跌势；第二根跳空低开形成小实体/十字星；第三根长阳深入第一根阴线实体一半以上。',
+      psychology: '空头全力砸盘（1）→ 跌势放缓多空平衡（2）→ 多头大举反攻夺回阵地（3），完成筑底。',
+      decision: '第三根大阳线收盘即可确认介入，止损设在中间星线的最低点下方。'
+    },
+    {
+      id: 'evening-star', name: '黄昏之星', en: 'Evening Star', cat: 'bear', bias: '经典见顶',
+      brief: '大阳线 + 顶部小星线 + 大阴线，多头动能耗尽后的反转见顶结构。',
+      candles: [[25,62,23,59],[65,76,62,69],[62,64,28,31]],
+      trend: 'up',
+      features: '第一根长阳加速冲高；第二根高位小星线犹豫不决；第三根长阴狠狠砸穿第一根阳线实体一半以下。',
+      psychology: '多头加速诱多（1）→ 高位滞涨分歧（2）→ 空头集中砸盘套牢高位买盘（3）。',
+      decision: '第三根阴线确认后应坚决离场，止损位在顶部星线最高点上方。'
+    },
+    {
+      id: 'three-soldiers', name: '红三兵', en: 'Three White Soldiers', cat: 'bull', bias: '稳步看涨',
+      brief: '连续三根重心上移、收盘接近最高点的中大阳线，多头有序推进。',
+      candles: [[22,42,20,40],[38,60,36,58],[56,82,54,80]],
+      trend: 'down',
+      features: '三根阳线依次开在前一根实体内部或附近，收盘价一根比一根高，上影线较短。',
+      psychology: '买盘持续且有节奏地承接并推高价格，没有急躁的脉冲式拉升，筹码锁定良好。',
+      decision: '适合顺势持股或等小幅缩量回踩第一/二根阳线开盘区时低吸；若三连阳后突然放巨量滞涨则防短期回落。'
+    },
+    {
+      id: 'three-crows', name: '三只乌鸦', en: 'Three Black Crows', cat: 'bear', bias: '连续看跌',
+      brief: '高位连续三根重心下移的中大阴线，抛压沉重且反弹无力。',
+      candles: [[80,82,58,60],[62,64,40,42],[44,46,20,22]],
+      trend: 'up',
+      features: '高位出现三根连续阴线，每根开盘在前一根实体内，收盘接近日内最低点。',
+      psychology: '资金持续不计成本地派发离场，每一次微弱反弹都被新抛盘压下，趋势已转空。',
+      decision: '不要在三只乌鸦中途轻易抄底，应果断止损离场，等待明显止跌放量信号再考虑。'
+    },
+    {
+      id: 'dark-cloud', name: '乌云盖顶', en: 'Dark Cloud Cover', cat: 'bear', bias: '见顶看跌',
+      brief: '大阳之后高开低走，阴线深入前阳线实体一半以下，上攻受阻。',
+      candles: [[28,62,26,60],[68,72,38,40]],
+      trend: 'up',
+      features: '第一根为大阳线；第二根高开在阳线之上，但收盘跌入第一根阳线实体的 50% 以下（未完全吞没）。',
+      psychology: '早盘利好或惯性高开吸引跟风盘，随后大资金借高开派发，日内套牢全部追高资金。',
+      decision: '若阴线伴随放量，次日无法收复阴线实体一半则看跌信号确立，止损设在第二根阴线最高点上方。'
+    },
+    {
+      id: 'piercing', name: '刺透形态（曙光初现）', en: 'Piercing Pattern', cat: 'bull', bias: '见底看涨',
+      brief: '大阴之后低开高走，阳线收复前阴线实体一半以上，多头反击。',
+      candles: [[74,76,38,40],[32,64,30,62]],
+      trend: 'down',
+      features: '第一根为大阴线；第二根跳空低开，但随后强力拉升并收盘在第一根阴线实体的 50% 以上。',
+      psychology: '早盘恐慌低开洗出最后一批割肉盘，买盘趁机大举扫货，空头发现无法继续压低价格。',
+      decision: '在支撑位出现时尤为有效，可在阳线收盘或次日确认时买入，止损放在低开阳线最低点下方。'
+    }
+  ];
+
+  let activeCat = 'all';
+  let activePatternId = PATTERNS[0].id;
+
+  function renderPatternSVG(p, w, h) {
+    const padX = 16, padY = 12;
+    const innerW = w - padX * 2;
+    const innerH = h - padY * 2;
+    const n = p.candles.length;
+    const step = innerW / (n + 0.6);
+    const bodyW = Math.min(20, step * 0.56);
+    let svg = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">';
+    // 趋势背景虚线
+    if (p.trend === 'down') {
+      svg += '<line x1="10" y1="16" x2="' + (w * 0.45) + '" y2="' + (h * 0.55) + '" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" stroke-dasharray="3 3"/>';
+    } else if (p.trend === 'up') {
+      svg += '<line x1="10" y1="' + (h - 16) + '" x2="' + (w * 0.45) + '" y2="' + (h * 0.45) + '" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" stroke-dasharray="3 3"/>';
+    }
+    p.candles.forEach(function (c, idx) {
+      const o = c[0], hi = c[1], lo = c[2], cl = c[3];
+      const cx = padX + step * (idx + 0.8);
+      const y = function (val) { return padY + (1 - val / 100) * innerH; };
+      const isUp = cl >= o;
+      const col = isUp ? upColor() : downColor();
+      const top = y(Math.max(o, cl));
+      const bot = y(Math.min(o, cl));
+      const bh = Math.max(2, bot - top);
+      svg += '<line x1="' + cx + '" y1="' + y(hi) + '" x2="' + cx + '" y2="' + y(lo) + '" stroke="' + col + '" stroke-width="2"/>';
+      svg += '<rect x="' + (cx - bodyW / 2) + '" y="' + top + '" width="' + bodyW + '" height="' + bh + '" rx="1.5" fill="' + col + '"/>';
+    });
+    svg += '</svg>';
+    return svg;
+  }
+
+  function renderPatternGrid() {
+    const grid = document.getElementById('patternGrid');
+    const list = PATTERNS.filter(function (p) { return activeCat === 'all' || p.cat === activeCat; });
+    grid.innerHTML = '';
+    list.forEach(function (p) {
+      const btn = document.createElement('button');
+      btn.className = 'pattern-card' + (p.id === activePatternId ? ' active' : '');
+      const biasCls = p.cat === 'bull' ? 'bias-bull' : (p.cat === 'bear' ? 'bias-bear' : 'bias-neutral');
+      const isMastered = state.mastered.indexOf(p.id) !== -1;
+      btn.innerHTML =
+        '<div class="pattern-card-head">' +
+          '<span class="pattern-name">' + p.name + '</span>' +
+          '<span class="bias-tag ' + biasCls + '">' + p.bias + '</span>' +
+        '</div>' +
+        '<div class="pattern-svg-box">' + renderPatternSVG(p, 176, 86) + '</div>' +
+        '<div class="pattern-brief">' + p.brief + '</div>' +
+        (isMastered ? '<span class="mastered-badge">✓ 已掌握</span>' : '');
+      btn.addEventListener('click', function () {
+        activePatternId = p.id;
+        renderPatternGrid();
+        renderDetail();
+      });
+      grid.appendChild(btn);
+    });
+    document.getElementById('masterCount').textContent = state.mastered.length;
+    document.getElementById('totalCount').textContent = PATTERNS.length;
+  }
+
+  function renderDetail() {
+    const p = PATTERNS.find(function (x) { return x.id === activePatternId; }) || PATTERNS[0];
+    const panel = document.getElementById('detailPanel');
+    const isMastered = state.mastered.indexOf(p.id) !== -1;
+    const biasCls = p.cat === 'bull' ? 'bias-bull' : (p.cat === 'bear' ? 'bias-bear' : 'bias-neutral');
+    panel.innerHTML =
+      '<div class="detail-head">' +
+        '<div><div class="detail-title">' + p.name + '</div><div class="detail-en">' + p.en + '</div></div>' +
+        '<span class="bias-tag ' + biasCls + '">' + p.bias + '</span>' +
+      '</div>' +
+      '<div class="detail-svg">' + renderPatternSVG(p, 320, 154) + '</div>' +
+      '<div class="detail-block"><h4>形态特征</h4><p>' + p.features + '</p></div>' +
+      '<div class="detail-block"><h4>盘面心理博弈</h4><p>' + p.psychology + '</p></div>' +
+      '<div class="detail-block"><h4>实战决策与止损</h4><p>' + p.decision + '</p></div>' +
+      '<button class="btn-master ' + (isMastered ? 'done' : '') + '" id="toggleMasterBtn">' +
+        (isMastered ? '✓ 已标记掌握（点击取消）' : '☆ 标记为已掌握') +
+      '</button>';
+    document.getElementById('toggleMasterBtn').addEventListener('click', function () {
+      const idx = state.mastered.indexOf(p.id);
+      if (idx === -1) state.mastered.push(p.id);
+      else state.mastered.splice(idx, 1);
+      saveState();
+      renderPatternGrid();
+      renderDetail();
+    });
+  }
+
+  document.getElementById('patternFilters').addEventListener('click', function (e) {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    document.querySelectorAll('#patternFilters .chip').forEach(function (c) { c.classList.remove('active'); });
+    chip.classList.add('active');
+    activeCat = chip.dataset.cat;
+    renderPatternGrid();
+  });
+
+  /* ===== 模块二：实战决策推演（Canvas K线图 + 后续走势动画） ===== */
+  // 每道题：[open, high, low, close, vol]
+  const SCENARIOS = [
+    {
+      title: '情景 #1：前期低点处的放量锤子线',
+      context: '价格连续阴跌 7 天后触及前期重要支撑位（红色虚线附近），今日早盘一度急跌破位，但午后放量拉回，收出长下影锤子线。你的决策是？',
+      srLevel: 38, srLabel: '前低强支撑 38.0',
+      answer: 'long',
+      explain: '有效支撑位 + 恐慌下探后放量收回，是高胜率「破底翻 / 锤子线」买点。止损只需设在锤子线最低点下方，盈亏比极佳。',
+      pre: [
+        [62,64,56,57,30],[57,59,51,52,28],[52,55,47,48,32],[48,50,43,44,35],
+        [44,46,40,41,38],[41,43,38,39,40],[39,41,30,38.5,78]
+      ],
+      post: [
+        [39,44,38.5,43.5,65],[43.5,49,43,48,70],[48,53,46.5,52,62],[52,56,50,55,58]
+      ]
+    },
+    {
+      title: '情景 #2：高位连续上涨后的流星线',
+      context: '股价已连续主升两周，远离短期均线，今日大幅高开冲高后遭遇天量抛盘砸回，收出长上影流星线。此时应如何决策？',
+      srLevel: 82, srLabel: '整数心理压力位 82.0',
+      answer: 'short',
+      explain: '高位远离均线 + 天量长上影流星线，说明主力借高开派发筹码，上方形成密集套牢盘，应果断止盈或逢高做空。',
+      pre: [
+        [45,50,44,49,40],[49,56,48,55,45],[55,62,54,61,52],[61,68,60,67,58],
+        [67,75,66,74,64],[74,80,73,78,72],[80,93,77,78.5,98]
+      ],
+      post: [
+        [77,79,70,71,76],[71,73,63,64,68],[64,66,57,58,60],[58,60,52,53,55]
+      ]
+    },
+    {
+      title: '情景 #3：箱体中轴的无量小十字星',
+      context: '价格在 40~65 的宽幅箱体正中间横盘震荡，今日成交量极度萎缩，收出一根小实体十字星，既无支撑也无阻力。你的决策是？',
+      srLevel: 52, srLabel: '箱体中轴（非关键位）',
+      answer: 'wait',
+      explain: '「位置优先于形态」：箱体正中间的十字星属于无序噪音，没有盈亏比优势。最专业的交易决策就是管住手、观望等待边界信号。',
+      pre: [
+        [42,52,41,51,50],[51,60,50,58,55],[58,63,55,56,45],[56,58,50,52,32],
+        [52,55,49,53,26],[53,55,50,51,22],[51,54,48,51.2,18]
+      ],
+      post: [
+        [51,56,50,54,24],[54,55,48,49,28],[49,53,47,52,22],[52,54,46,47,30]
+      ]
+    },
+    {
+      title: '情景 #4：底部看涨吞没反包',
+      context: '经过一波下跌后昨日收出缩量小阴线，今日早盘略低开后买盘突然涌入，放量拉出大阳线完全吞没昨日阴线实体。你的决策是？',
+      srLevel: 35, srLabel: '前期密集成交支撑 35.0',
+      answer: 'long',
+      explain: '标准「看涨吞没」形态，且出现在支撑位并伴随明显放量，空头彻底失守，适合顺势做多，止损放在大阳线最低点下方。',
+      pre: [
+        [68,70,60,62,40],[62,64,54,55,36],[55,57,48,49,34],[49,51,42,43,32],
+        [43,45,38,39,28],[39,41,35,36,24],[34,50,33,49,76]
+      ],
+      post: [
+        [49,54,47,53,68],[53,59,51,58,72],[58,62,55,61,60],[61,66,59,65,64]
+      ]
+    },
+    {
+      title: '情景 #5：高位看跌吞没',
+      context: '股价温和上涨至前高阻力区附近，昨日收出中阳，今日高开后迅速遭到抛压砸盘，收出一根放量长阴线把昨日阳线完全吞没。你的决策是？',
+      srLevel: 76, srLabel: '前高强阻力 76.0',
+      answer: 'short',
+      explain: '前高阻力区出现「看跌吞没」+ 放量，说明阻力位抛压真实且猛烈，多头反攻失败，应当做空或清仓离场。',
+      pre: [
+        [44,49,43,48,38],[48,54,47,53,42],[53,59,52,58,46],[58,65,57,64,50],
+        [64,70,63,69,54],[69,76,68,75,60],[76,77,63,64,86]
+      ],
+      post: [
+        [64,66,57,58,70],[58,60,51,52,65],[52,54,46,47,58],[47,49,42,43,52]
+      ]
+    },
+    {
+      title: '情景 #6：上升趋势中的缩量回踩均线',
+      context: '均线呈多头排列，股价放量突破平台后，连续三天以小阴线缩量温和回踩 MA10 支撑线，未破前高转化成的支撑位。你的决策是？',
+      srLevel: 54, srLabel: '突破平台支撑 54.0',
+      answer: 'long',
+      explain: '「突破—缩量回踩不破—确认」是趋势交易中最稳健的右侧买点。缩量说明筹码锁定良好，洗盘结束即可做多。',
+      pre: [
+        [42,46,41,45,35],[45,51,44,50,48],[50,62,49,61,85],[61,65,59,63,60],
+        [63,64,58,59,40],[59,60,56,57,30],[57,58,54.5,55.5,24]
+      ],
+      post: [
+        [56,63,55.5,62,72],[62,69,61,68,78],[68,74,66,73,70],[73,79,71,78,75]
+      ]
+    },
+    {
+      title: '情景 #7：下跌途中的缩量弱反弹（无反转结构）',
+      context: '股价处于明显下降通道，均线空头压制。今日小幅低开后收出一根极度缩量的小阳线，仍远低于 MA5 和前一根大阴线中点。你的决策是？',
+      srLevel: 60, srLabel: '上方均线反压区',
+      answer: 'wait',
+      explain: '下跌途中的无量小阳线只是下跌中继的喘息，既没有放量反包，也没有站上短期均线，盲目抄底极易接飞刀，应继续观望。',
+      pre: [
+        [78,80,71,72,55],[72,74,65,66,52],[66,68,58,59,58],[59,61,50,51,64],
+        [51,53,43,44,60],[44,45,36,37,66],[36,40,35,39,25]
+      ],
+      post: [
+        [39,40,32,33,54],[33,35,27,28,58],[28,30,23,24,50],[24,26,20,21,46]
+      ]
+    },
+    {
+      title: '情景 #8：黄昏之星见顶组合',
+      context: '连续拉升后昨日在高位收出跳空十字星，今日直接低开低走收出中大阴线，收盘跌破前日长阳实体的一半。你的决策是？',
+      srLevel: 78, srLabel: '高位滞涨区',
+      answer: 'short',
+      explain: '标准「黄昏之星」三根K线见顶结构确立，高位买盘已竭尽，空头反扑确立，应坚决离场或顺势做空。',
+      pre: [
+        [40,46,39,45,42],[45,53,44,52,48],[52,61,51,60,55],[60,72,59,71,72],
+        [74,79,72,74.5,64],[71,72,58,59,80]
+      ],
+      post: [
+        [59,61,51,52,70],[52,54,44,45,62],[45,47,39,40,54],[40,42,35,36,48]
+      ]
+    }
+  ];
+
+  let showMa = true;
+  let showSr = true;
+  let simAnswered = false;
+  let simPostStep = 0;
+  let simTimer = null;
+
+  document.getElementById('toggleMaBtn').addEventListener('click', function () {
+    showMa = !showMa;
+    this.classList.toggle('on', showMa);
+    drawSimChart();
+  });
+  document.getElementById('toggleSrBtn').addEventListener('click', function () {
+    showSr = !showSr;
+    this.classList.toggle('on', showSr);
+    drawSimChart();
+  });
+  document.getElementById('resetSimBtn').addEventListener('click', function () {
+    state.simIndex = 0;
+    state.simCorrect = 0;
+    state.simDone = 0;
+    saveState();
+    loadScenario();
+  });
+
+  function calcMA(data, period) {
+    return data.map(function (_, i) {
+      if (i < period - 1) return null;
+      let sum = 0;
+      for (let j = 0; j < period; j++) sum += data[i - j][3];
+      return sum / period;
+    });
+  }
+
+  function drawSimChart() {
+    const canvas = document.getElementById('simCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const sc = SCENARIOS[state.simIndex % SCENARIOS.length];
+    const shownPost = simAnswered ? sc.post.slice(0, simPostStep) : [];
+    const allCandles = sc.pre.concat(shownPost);
+    const totalSlots = sc.pre.length + sc.post.length;
+
+    const padL = 46, padR = 20, padT = 20, padB = 78;
+    const chartW = W - padL - padR;
+    const chartH = H - padT - padB;
+    const volTop = H - 62, volH = 48;
+
+    // 价格范围按全部K线计算，避免后续动画跳帧
+    const full = sc.pre.concat(sc.post);
+    let minP = 1e9, maxP = -1e9, maxV = 1;
+    full.forEach(function (c) {
+      if (c[2] < minP) minP = c[2];
+      if (c[1] > maxP) maxP = c[1];
+      if (c[4] > maxV) maxV = c[4];
+    });
+    const span = Math.max(10, maxP - minP);
+    minP -= span * 0.1; maxP += span * 0.1;
+
+    function yPrice(p) { return padT + (1 - (p - minP) / (maxP - minP)) * chartH; }
+    const slotW = chartW / totalSlots;
+    const barW = Math.min(26, slotW * 0.56);
+
+    // 背景网格与价格刻度
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillStyle = '#6b7280';
+    ctx.font = '11px sans-serif';
+    ctx.lineWidth = 1;
+    for (let g = 0; g <= 4; g++) {
+      const val = minP + (maxP - minP) * (g / 4);
+      const yy = yPrice(val);
+      ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
+      ctx.fillText(val.toFixed(0), 10, yy + 4);
+    }
+
+    // 分界线：当前决策时刻
+    const splitX = padL + sc.pre.length * slotW;
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.beginPath(); ctx.moveTo(splitX, padT); ctx.lineTo(splitX, H - 14); ctx.stroke();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.8)';
+    ctx.fillText(simAnswered ? '决策点 → 后续走势' : '← 当前决策点 | 未来未知 →', splitX - 58, padT + 12);
+    ctx.restore();
+
+    // 关键支撑/阻力位
+    if (showSr) {
+      const sy = yPrice(sc.srLevel);
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+      ctx.beginPath(); ctx.moveTo(padL, sy); ctx.lineTo(W - padR, sy); ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillText(sc.srLabel, padL + 6, sy - 5);
+      ctx.restore();
+    }
+
+    // 绘制K线与成交量
+    allCandles.forEach(function (c, i) {
+      const cx = padL + (i + 0.5) * slotW;
+      const isUp = c[3] >= c[0];
+      const col = isUp ? upColor() : downColor();
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(cx, yPrice(c[1])); ctx.lineTo(cx, yPrice(c[2])); ctx.stroke();
+      const top = yPrice(Math.max(c[0], c[3]));
+      const bot = yPrice(Math.min(c[0], c[3]));
+      ctx.fillRect(cx - barW / 2, top, barW, Math.max(2, bot - top));
+      // 成交量
+      const vh = (c[4] / maxV) * volH;
+      ctx.globalAlpha = 0.65;
+      ctx.fillRect(cx - barW / 2, volTop + (volH - vh), barW, vh);
+      ctx.globalAlpha = 1;
+    });
+
+    // 绘制均线 MA5 / MA10
+    if (showMa) {
+      [{ p: 3, col: '#fbbf24' }, { p: 5, col: '#60a5fa' }].forEach(function (cfg) {
+        const ma = calcMA(allCandles, cfg.p);
+        ctx.strokeStyle = cfg.col;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        let started = false;
+        ma.forEach(function (v, i) {
+          if (v === null) return;
+          const cx = padL + (i + 0.5) * slotW;
+          if (!started) { ctx.moveTo(cx, yPrice(v)); started = true; }
+          else ctx.lineTo(cx, yPrice(v));
+        });
+        ctx.stroke();
+      });
+    }
+  }
+
+  function loadScenario() {
+    if (simTimer) { clearInterval(simTimer); simTimer = null; }
+    simAnswered = false;
+    simPostStep = 0;
+    const sc = SCENARIOS[state.simIndex % SCENARIOS.length];
+    document.getElementById('simTitle').textContent = sc.title;
+    document.getElementById('simContext').textContent = sc.context;
+    document.getElementById('simProgress').textContent = '第 ' + ((state.simIndex % SCENARIOS.length) + 1) + ' / ' + SCENARIOS.length + ' 题';
+    const rate = state.simDone ? Math.round((state.simCorrect / state.simDone) * 100) : 0;
+    document.getElementById('simScore').textContent = rate + '% (' + state.simCorrect + '/' + state.simDone + ')';
+    document.getElementById('simFeedback').className = 'sim-feedback';
+    document.getElementById('simNextBtn').className = 'sim-next';
+    document.querySelectorAll('.act-btn').forEach(function (b) {
+      b.disabled = false;
+      b.classList.remove('chosen');
+    });
+    drawSimChart();
+  }
+
+  document.querySelectorAll('.act-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (simAnswered) return;
+      simAnswered = true;
+      const act = btn.dataset.act;
+      const sc = SCENARIOS[state.simIndex % SCENARIOS.length];
+      const ok = act === sc.answer;
+      state.simDone += 1;
+      if (ok) state.simCorrect += 1;
+      saveState();
+
+      document.querySelectorAll('.act-btn').forEach(function (b) { b.disabled = true; });
+      btn.classList.add('chosen');
+      const mapName = { long: '做多买入', short: '做空卖出', wait: '观望等待' };
+      const fb = document.getElementById('simFeedback');
+      fb.innerHTML = '<strong>' + (ok ? '✅ 决策正确！' : '❌ 决策欠佳（最佳：' + mapName[sc.answer] + '）') + '</strong><p style="margin-top:6px">' + sc.explain + '</p>';
+      fb.className = 'sim-feedback show ' + (ok ? 'ok' : 'bad');
+      document.getElementById('simNextBtn').className = 'sim-next show';
+      const rate = Math.round((state.simCorrect / state.simDone) * 100);
+      document.getElementById('simScore').textContent = rate + '% (' + state.simCorrect + '/' + state.simDone + ')';
+
+      // 逐根播放后续走势
+      simPostStep = 0;
+      simTimer = setInterval(function () {
+        simPostStep += 1;
+        drawSimChart();
+        if (simPostStep >= sc.post.length) { clearInterval(simTimer); simTimer = null; }
+      }, 280);
+    });
+  });
+
+  document.getElementById('simNextBtn').addEventListener('click', function () {
+    state.simIndex = (state.simIndex + 1) % SCENARIOS.length;
+    saveState();
+    loadScenario();
+  });
+
+  /* ===== 模块三：单根K线解剖交互 ===== */
+  let currentAnaPart = 'body';
+  const ANA_DATA = {
+    body: { title: '实体（Open ~ Close）', desc: '开盘价与收盘价之间的矩形。阳线代表收盘高于开盘（多头占优），阴线代表收盘低于开盘（空头占优）。实体越长，单边动能越强。' },
+    upper: { title: '上影线（High ~ 实体顶部）', desc: '代表周期内曾冲高到的最高价，但未能守住并回落。上影线越长，说明上方抛压越重、多头受阻明显。' },
+    lower: { title: '下影线（实体底部 ~ Low）', desc: '代表周期内曾下探到的最低价，但被买盘拉回。下影线越长，说明下方承接力越强、空头打压受阻。' },
+    ohlc: { title: '四价关系（OHLC）', desc: 'Open开盘价、High最高价、Low最低价、Close收盘价。其中「收盘价」最重要，是多空双方在周期结束时的最终共识。' }
+  };
+
+  function drawAnatomy(part) {
+    currentAnaPart = part;
+    const svg = document.getElementById('anaSvg');
+    const col = upColor();
+    const hiCol = '#38bdf8';
+    const uStroke = part === 'upper' || part === 'ohlc' ? hiCol : col;
+    const lStroke = part === 'lower' || part === 'ohlc' ? hiCol : col;
+    const bStroke = part === 'body' || part === 'ohlc' ? '#fff' : 'none';
+    svg.innerHTML =
+      '<line x1="45" y1="12" x2="45" y2="44" stroke="' + uStroke + '" stroke-width="' + (part === 'upper' ? 4 : 2.5) + '"/>' +
+      '<rect x="29" y="44" width="32" height="52" rx="2" fill="' + col + '" stroke="' + bStroke + '" stroke-width="2"/>' +
+      '<line x1="45" y1="96" x2="45" y2="128" stroke="' + lStroke + '" stroke-width="' + (part === 'lower' ? 4 : 2.5) + '"/>' +
+      '<text x="66" y="16" fill="#9ca3af" font-size="9">High</text>' +
+      '<text x="66" y="48" fill="#9ca3af" font-size="9">Close</text>' +
+      '<text x="66" y="99" fill="#9ca3af" font-size="9">Open</text>' +
+      '<text x="66" y="130" fill="#9ca3af" font-size="9">Low</text>';
+    document.getElementById('anaTitle').textContent = ANA_DATA[part].title;
+    document.getElementById('anaDesc').textContent = ANA_DATA[part].desc;
+  }
+
+  document.querySelectorAll('.ana-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.ana-btn').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      drawAnatomy(btn.dataset.part);
+    });
+  });
+
+  // 初始化渲染
+  applyColors();
+  loadScenario();
+})();
+</script>
+</body>
+</html>
+</template>
+<!-- ===== KLINE-STUDY TEMPLATE END ===== -->
+
 
 
 
@@ -2947,6 +3906,13 @@ $("btnSellAll").addEventListener("click", function(){
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v1.7',
+    date: '2026-12-18 13:26',
+    notes: [
+      '新增「K线学习」项目（kline-study）：包含 13 种经典 K 线形态图鉴（SVG 实时绘制 + 形态特征/盘面心理/止损决策/掌握进度标记）、8 组交互式实战决策推演（Canvas 走势图 + MA/关键位开关 + 做多/观望/做空后逐根动画揭晓后续走势）、以及 K 线基础与量价/风控核心知识手册；支持「红涨绿跌 / 绿涨红跌」一键切换并持久化学习状态',
+    ],
+  },
   {
     version: 'v1.6.4',
     date: '2026-12-13 11:29',
@@ -3297,6 +4263,18 @@ const PROJECTS = [
     howToPlay: '打开即显示此刻的真实月相；拖动底部滑块（今天前后各 15 天）预览月相变化，点「▶ 播放」自动循环演示、可切速度，「回到现在」回到实时状态；右上角「🌍 太空视角」切换太阳 - 地球 - 月球示意图，理解月相是怎么来的。',
     tags: ['3D', '天文', '可视化', 'Three.js'],
     date: '2026-11-29',
+  },
+  {
+    slug: 'kline-study',
+    title: 'K线学习实验室',
+    category: '工具',
+    emoji: '🕯️',
+    cover: 'linear-gradient(135deg, #0b0f17 0%, #1e293b 55%, #ef4444 100%)',
+    summary: '交互式K线形态图鉴、实战交易决策推演与量价风控知识手册，支持红涨绿跌/绿涨红跌切换。',
+    description: '面向交易入门与复盘训练的纯前端 K 线学习工具，内置三大模块：1）K 线形态图鉴：收录锤子线、上吊线、流星线、看涨/看跌吞没、早晨/黄昏之星、红三兵、三只乌鸦、乌云盖顶、刺透等 13 种经典形态，拆解形态特征、盘面多空心理与止损位设置；2）实战决策推演：在 Canvas K 线图上根据支撑阻力位与均线做出「做多 / 观望 / 做空」决策，提交后逐根动画揭晓后续走势并复盘解析；3）核心知识手册：单根 K 线四价解剖、量价关系铁律、多周期共振与风控清单。',
+    howToPlay: '顶部切换「形态图鉴 / 决策推演 / 核心知识」三大模块；右上角可一键切换 A 股「红涨绿跌」与国际「绿涨红跌」配色；形态掌握进度与推演战绩会自动保存。',
+    tags: ['K线', '技术分析', '交易决策', '学习工具'],
+    date: '2026-12-18',
   }
 
 ];
