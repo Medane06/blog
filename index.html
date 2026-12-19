@@ -879,6 +879,30 @@ canvas#ambientDust {
   background: transparent; color: var(--ink, #f4f4f6); cursor: pointer; font-size: 13px;
 }
 
+/* 反馈弹窗（复用登录弹窗外壳 .auth-*） */
+#feedbackTriggerBtn:hover { border-color: var(--accent); color: var(--accent); }
+.fb-modal { max-width: 440px; }
+.fb-intro { font-size: 12px; color: var(--muted, #9aa0a6); line-height: 1.6; margin: 0 0 12px; }
+.fb-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.fb-cat {
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.12));
+  background: transparent; color: var(--muted, #9aa0a6); cursor: pointer; font-size: 12px;
+}
+.fb-cat.active { background: var(--accent, #f59e0b); color: #111; border-color: transparent; font-weight: 600; }
+.auth-field textarea {
+  padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.14));
+  background: var(--bg, #0d0d10); color: var(--ink, #f4f4f6); font-size: 14px; outline: none;
+  resize: vertical; min-height: 104px; line-height: 1.55; font-family: inherit;
+}
+.auth-field textarea:focus { border-color: var(--accent, #f59e0b); }
+.fb-count { font-size: 11px; color: var(--muted, #9aa0a6); text-align: right; margin-top: -2px; }
+.fb-count.over { color: #f87171; }
+.fb-done { text-align: center; padding: 10px 0 4px; }
+.fb-done-ico { font-size: 34px; display: block; margin-bottom: 8px; }
+.fb-done p { font-size: 13px; color: var(--muted, #9aa0a6); line-height: 1.7; margin: 0 0 16px; }
+.fb-done-actions { display: flex; gap: 8px; }
+.fb-done-actions .auth-logout { flex: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   canvas#ambientDust, .route-beam, .card-cover-sheen { display: none !important; }
   .grid .card { animation: none !important; }
@@ -6769,6 +6793,49 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
   var MAX_UPLOAD = 10 * 1024 * 1024;
   var UPLOAD_CHUNK = 384 * 1024;
 
+  // ===== 输入安全自检（与主站 LabSecurity / 服务端 SECURITY_RULES 一致的最小集）=====
+  // 聊天室运行在 sandboxed iframe 里，自己带一份检测；后端还会再做一次完整检测。
+  var UNSAFE_RULES = [
+    ['SQL 注入', [
+      /\bunion\s+(?:all\s+|distinct\s+)?select\b/i,
+      /\bselect\b[\s\S]{0,80}?\bfrom\b/i,
+      /\b(?:drop|truncate|alter)\s+(?:table|database|schema)\b/i,
+      /\b(?:insert\s+into|delete\s+from|update\s+\w+\s+set)\b/i,
+      /\binformation_schema\b|\bxp_cmdshell\b|\binto\s+(?:out|dump)file\b/i,
+      /\b(?:sleep|benchmark|pg_sleep|waitfor\s+delay)\s*\(/i,
+      /;\s*(?:select|insert|update|delete|drop|alter|create|truncate|attach|pragma)\b/i,
+      /(?:'|%27|\))\s*(?:or|and)\s+['"]?\w+['"]?\s*=\s*['"]?\w+/i,
+      /(?:'|%27|\))\s*(?:or|and)\s+\d+\s*(?:--|#|\/\*)/i,
+      /(?:'|%27)\s*(?:--|#|\/\*)/i
+    ]],
+    ['XSS 脚本注入', [
+      /<\s*\/?\s*script\b/i,
+      /javascript\s*:/i,
+      /\bdata\s*:\s*text\/html/i,
+      /\bon(?:error|load|click|mouseover|mouseenter|focus|blur|input|submit|change|toggle)\s*=/i,
+      /<\s*(?:iframe|object|embed|base|meta)\b/i
+    ]],
+    ['路径穿越', [/(?:\.\.[\/\\]|%2e%2e(?:%2f|%5c|\/|\\))/i]],
+    ['命令注入', [/(?:;|\||&&|\$\()\s*(?:cat|ls|rm|wget|curl|nc|bash|sh|powershell|chmod|whoami|id)\b/i]]
+  ];
+  function unsafeThreat(value) {
+    if (typeof value !== 'string' || !value) return '';
+    var probe = value;
+    if (value.indexOf('%') >= 0) {
+      try { probe = value + '\n' + decodeURIComponent(value); } catch (e) { /* 忽略非法编码 */ }
+    }
+    for (var i = 0; i < UNSAFE_RULES.length; i++) {
+      for (var j = 0; j < UNSAFE_RULES[i][1].length; j++) {
+        if (UNSAFE_RULES[i][1][j].test(probe)) return UNSAFE_RULES[i][0];
+      }
+    }
+    return '';
+  }
+  function unsafeMsg(value, label) {
+    var t = unsafeThreat(value);
+    return t ? (label || '输入') + '包含疑似 ' + t + ' 的内容，请修改后重试' : '';
+  }
+
   // ===== 状态 =====
   var state = {
     me: { username: '', avatar: '', isOwner: false, isAdmin: false, mutedUntil: 0 },
@@ -7856,6 +7923,8 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
     var text = ta.value.trim();
     if (!text) return;
     if (text.length > MAX_TEXT) { toast('消息最长 ' + MAX_TEXT + ' 字'); return; }
+    var msgErr = unsafeMsg(text, '消息');
+    if (msgErr) { toast(msgErr); return; }
     var code = state.room.code;
     var replyId = state.replyTo ? state.replyTo.id : 0;
     var mentions = collectMentions(text);
@@ -8254,6 +8323,8 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
         var newName = nameInput.value.trim();
         if (!newName) { msg.textContent = '群名不能为空'; return; }
         if (newName.length > 30) { msg.textContent = '群名最长 30 字'; return; }
+        var nameErr = unsafeMsg(newName, '群名');
+        if (nameErr) { msg.textContent = nameErr; return; }
         var payload = { code: r.code };
         var newAvatar = picker.getValue();
         if (newName !== r.name) payload.name = newName;
@@ -8294,6 +8365,8 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
       annBtn.type = 'button';
       annBtn.addEventListener('click', function () {
         var text = annInput.value.trim();
+        var annErr = unsafeMsg(text, '群公告');
+        if (annErr) { annMsg.textContent = annErr; return; }
         annBtn.disabled = true;
         annMsg.textContent = '';
         api('/api/chat/announce', { method: 'POST', body: { code: r.code, text: text } }).then(function (res) {
@@ -8471,6 +8544,8 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
     function doSearch() {
       var q = input.value.trim();
       if (!q || !state.room) { clear(results); return; }
+      var qErr = unsafeMsg(q, '搜索关键词');
+      if (qErr) { lastQ = q; clear(results); results.appendChild(el('p', 'muted small', qErr)); return; }
       if (q === lastQ) return;
       lastQ = q;
       clear(results);
@@ -8691,6 +8766,80 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
 'use strict';
 
 /* ============================================================
+   ===== 全站输入安全检测（前端第一道防线）=====
+   与 server.py 的 SECURITY_RULES 保持一致：提交前先扫一遍，
+   命中 SQL 注入 / XSS / 路径穿越 / 命令注入特征直接拦截；
+   后端还会再做一次同样的检测（纵深防御）。
+   ============================================================ */
+var LabSecurity = (function () {
+  var RULES = [
+    ['SQL 注入', [
+      /\bunion\s+(?:all\s+|distinct\s+)?select\b/i,
+      /\b(?:drop|truncate|alter)\s+(?:table|database|schema)\b/i,
+      /\b(?:insert\s+into|delete\s+from|update\s+\w+\s+set)\b/i,
+      /\bselect\b[\s\S]{0,80}?\bfrom\b/i,
+      /\binformation_schema\b|\bxp_cmdshell\b|\binto\s+(?:out|dump)file\b/i,
+      /\b(?:sleep|benchmark|pg_sleep|waitfor\s+delay)\s*\(/i,
+      /;\s*(?:select|insert|update|delete|drop|alter|create|truncate|attach|pragma|exec(?:ute)?)\b/i,
+      /(?:'|%27|\))\s*(?:or|and)\s+['"]?\w+['"]?\s*=\s*['"]?\w+/i,
+      /(?:'|%27|\))\s*(?:or|and)\s+\d+\s*(?:--|#|\/\*)/i,
+      /(?:'|%27)\s*(?:--|#|\/\*)/i
+    ]],
+    ['XSS 脚本注入', [
+      /<\s*\/?\s*script\b/i,
+      /javascript\s*:/i,
+      /\bdata\s*:\s*text\/html/i,
+      /\bon(?:error|load|click|mouseover|mouseenter|focus|blur|input|submit|change|toggle|animationstart|pointerover)\s*=/i,
+      /<\s*(?:iframe|object|embed|base|meta)\b/i,
+      /expression\s*\(/i
+    ]],
+    ['路径穿越', [/(?:\.\.[\/\\]|%2e%2e(?:%2f|%5c|\/|\\)|\.\.%2f|\.\.%5c)/i]],
+    ['命令注入', [
+      /(?:;|\||&&|\$\()\s*(?:cat|ls|rm|wget|curl|nc|bash|sh|powershell|chmod|whoami|uname|id)\b/i,
+      /(?:\$\(|`)[^`\n]*(?:cat|ls|rm|wget|curl|bash|sh)[^`\n]*(?:\)|`)/i
+    ]]
+  ];
+  function decodeOnce(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
+  /* 扫描字符串，命中返回威胁名称，否则空串 */
+  function scan(value) {
+    if (typeof value !== 'string' || !value) return '';
+    var probe = value.indexOf('%') >= 0 ? value + '\n' + decodeOnce(value) : value;
+    for (var i = 0; i < RULES.length; i++) {
+      var pats = RULES[i][1];
+      for (var j = 0; j < pats.length; j++) {
+        if (pats[j].test(probe)) return RULES[i][0];
+      }
+    }
+    return '';
+  }
+  function hasControl(value, allowNewline) {
+    for (var i = 0; i < value.length; i++) {
+      var c = value.charCodeAt(i);
+      if (c === 0 || (c < 32 && !(allowNewline && (c === 9 || c === 10 || c === 13)))) return true;
+    }
+    return false;
+  }
+  /* 综合校验：返回错误提示字符串（空串 = 通过）
+     opts: { label, required, minLen, maxLen, multiline, trim, pattern, patternMsg } */
+  function check(value, opts) {
+    opts = opts || {};
+    var v = value == null ? '' : String(value);
+    var label = opts.label || '输入';
+    if (opts.trim !== false) v = v.trim();
+    if (opts.required && !v) return label + '不能为空';
+    if (opts.minLen != null && v.length < opts.minLen) return label + '至少需要 ' + opts.minLen + ' 个字符';
+    if (opts.maxLen != null && v.length > opts.maxLen) return label + '最多 ' + opts.maxLen + ' 个字符';
+    if (hasControl(v, !!opts.multiline)) return label + '包含非法控制字符';
+    if (opts.pattern && v && !opts.pattern.test(v)) return opts.patternMsg || (label + '格式不正确');
+    var threat = scan(v);
+    if (threat) return label + '包含疑似 ' + threat + ' 的内容，请修改后重试';
+    return '';
+  }
+  return { scan: scan, check: check, decodeOnce: decodeOnce };
+})();
+window.LabSecurity = LabSecurity;
+
+/* ============================================================
    ===== PROJECT REGISTRY：新增项目时在此追加一项 =====
    每项字段说明：
      slug      英文短名，全局唯一，决定 hash 路由（#/p/<slug>）和
@@ -8718,6 +8867,16 @@ textarea.text-input { resize: vertical; min-height: 70px; line-height: 1.5; }
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v2.4',
+    date: '2026-12-19 09:27',
+    notes: [
+      '主页顶栏新增「📝 反馈」按钮与反馈弹窗：可选择反馈类型（建议 / 问题反馈 / 新功能 / 其他），填写 5-2000 字反馈内容与选填联系方式（≤100 字），提交成功后显示完成提示，可继续写或关闭；已登录用户自动关联用户名，未登录也可匿名提交',
+      'server.py 新增 feedback 数据表与 POST /api/feedback 接口：校验类型 / 长度 / 控制字符，按 IP 限制 20 秒冷却 + 每小时最多 10 条，记录来源页面与 IP（参数化 SQL 写入）',
+      '全站输入安全检测（后端）：server.py 新增统一检测模块，自动扫描所有 JSON 请求体字段与查询参数，拦截 SQL 注入 / XSS 脚本注入 / 路径穿越 / 命令注入 / 非法控制字符（含 URL 编码绕过检测），命中直接返回 400；注册用户名改为白名单字符集；加固 Content-Length 解析；JSON 响应补上 nosniff；全部数据库操作保持参数化查询',
+      '全站输入安全检测（前端）：新增 LabSecurity 校验模块，登录 / 注册、反馈表单、命令面板搜索在提交前先做本地安全检测并即时提示；Esc 键优先关闭已打开的登录 / 反馈弹窗',
+    ],
+  },
   {
     version: 'v2.3.3',
     date: '2026-12-18 20:18',
@@ -9504,6 +9663,7 @@ function renderHome() {
         '<button class="btn head-log" id="cmdTriggerBtn" type="button" title="快速搜索项目 (Ctrl+K 或 /)">🔍 搜索</button>' +
         '<button class="btn head-log" id="luckyBtn" type="button" title="手气不错：随机打开一个实验">🎲 随机</button>' +
         '<button class="btn head-log" id="authTriggerBtn" type="button" title="账号登录">🔐 登录</button>' +
+        '<button class="btn head-log" id="feedbackTriggerBtn" type="button" title="提交反馈与改进建议">📝 反馈</button>' +
         '<button class="btn theme-btn" id="themeToggle" type="button" aria-label="切换深浅主题">' +
           '<span class="theme-ico" id="themeIco" aria-hidden="true">' +
             '<svg class="ico-sun" viewBox="0 0 24 24">' +
@@ -10109,6 +10269,11 @@ window.addEventListener('keydown', function (e) {
     ov.classList.remove('open');
     return;
   }
+  var openBackdrop = document.querySelector('.auth-backdrop.open');
+  if (openBackdrop) {
+    openBackdrop.classList.remove('open');
+    return;
+  }
   const r = currentRoute;
   if (r.name === 'play') location.hash = '#/p/' + r.slug;
   else if (r.name === 'intro' || r.name === 'changelog' || r.name === 'notfound') location.hash = '#/';
@@ -10173,11 +10338,21 @@ function ensureCmdOverlay() {
 }
 function renderCmdList(q) {
   var kw = (q || '').trim().toLowerCase();
+  var list = document.getElementById('cmdList');
+  // 搜索输入同样过一遍安全检测与长度限制（只做本地过滤，也防御性拦截）
+  if (kw.length > 60 || LabSecurity.scan(kw)) {
+    cmdFiltered = [];
+    list.innerHTML = '';
+    var warn = document.createElement('div');
+    warn.className = 'cmd-item';
+    warn.textContent = kw.length > 60 ? '关键词太长啦（最多 60 字）' : '⚠️ 检测到不安全的输入内容，已拦截';
+    list.appendChild(warn);
+    return;
+  }
   cmdFiltered = PROJECTS.filter(function (p) {
     if (!kw) return true;
     return (p.title + ' ' + p.slug + ' ' + (p.category || '') + ' ' + (p.tags || []).join(' ')).toLowerCase().indexOf(kw) >= 0;
   });
-  var list = document.getElementById('cmdList');
   list.innerHTML = '';
   cmdFiltered.forEach(function (p, i) {
     var row = document.createElement('div');
@@ -10541,11 +10716,20 @@ window.addEventListener('message', function (e) {
   document.getElementById('authForm').addEventListener('submit', function (e) {
     e.preventDefault();
     msgEl.textContent = '';
+    var uname = userInput.value.trim();
+    var pwd = passInput.value;
+    // 前端安全检测：长度 / 控制字符 / SQL 注入 / XSS 等危险特征
+    var secErr = LabSecurity.check(uname, {
+      label: '用户名', required: true, minLen: 2, maxLen: 24,
+      pattern: mode === 'register' ? /^[A-Za-z0-9_\-一-龥.·]+$/ : null,
+      patternMsg: '用户名仅支持中英文、数字、下划线、点和短横线'
+    }) || LabSecurity.check(pwd, { label: '密码', required: true, minLen: 4, maxLen: 64, trim: false });
+    if (secErr) { msgEl.textContent = secErr; return; }
     submitBtn.disabled = true;
     fetch(mode === 'register' ? '/api/register' : '/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: userInput.value.trim(), password: passInput.value })
+      body: JSON.stringify({ username: uname, password: pwd })
     })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
       .then(function (res) {
@@ -10586,6 +10770,155 @@ window.addEventListener('message', function (e) {
 
   window.addEventListener('hashchange', function () {
     setTimeout(syncTriggerBtn, 0);
+  });
+})();
+
+/* ===== 反馈弹窗（点击顶栏「📝 反馈」打开，提交到 POST /api/feedback） =====
+   匿名与登录用户均可提交；内容在前端先过 LabSecurity 安全检测，
+   后端还会再检测一次并做频率限制。 */
+(function initFeedbackModal() {
+  var backdrop = document.createElement('div');
+  backdrop.className = 'auth-backdrop';
+  backdrop.id = 'feedbackBackdrop';
+  backdrop.innerHTML =
+    '<div class="auth-modal fb-modal" role="dialog" aria-modal="true" aria-labelledby="fbModalTitle">' +
+      '<div class="auth-head">' +
+        '<h2 class="auth-title" id="fbModalTitle">📝 反馈与建议</h2>' +
+        '<button class="auth-close" id="fbCloseBtn" type="button" aria-label="关闭">&times;</button>' +
+      '</div>' +
+      '<div id="fbFormWrap">' +
+        '<p class="fb-intro">发现 Bug、有改进想法或想加新功能？写下来告诉我们，匿名也可以提交。</p>' +
+        '<div class="auth-field">' +
+          '<label>反馈类型</label>' +
+          '<div class="fb-cats" id="fbCats" role="group" aria-label="反馈类型">' +
+            '<button class="fb-cat active" data-cat="建议" type="button">💡 建议</button>' +
+            '<button class="fb-cat" data-cat="问题反馈" type="button">🐛 问题反馈</button>' +
+            '<button class="fb-cat" data-cat="新功能" type="button">✨ 新功能</button>' +
+            '<button class="fb-cat" data-cat="其他" type="button">💬 其他</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="auth-field">' +
+          '<label for="fbContent">反馈内容（5-2000 字）</label>' +
+          '<textarea id="fbContent" maxlength="2000" rows="5" placeholder="请描述你遇到的问题或改进建议…"></textarea>' +
+          '<div class="fb-count" id="fbCountWrap"><span id="fbCount">0</span> / 2000</div>' +
+        '</div>' +
+        '<div class="auth-field">' +
+          '<label for="fbContact">联系方式（选填，≤100 字）</label>' +
+          '<input id="fbContact" type="text" maxlength="100" autocomplete="off" placeholder="邮箱 / 微信等，方便回复你">' +
+        '</div>' +
+        '<div class="auth-msg" id="fbMsg"></div>' +
+        '<button class="auth-submit" id="fbSubmitBtn" type="button">提交反馈</button>' +
+        '<div class="auth-hint" style="margin:10px 0 0">所有输入都会经过安全检测；请勿填写密码等敏感信息。</div>' +
+      '</div>' +
+      '<div id="fbDoneWrap" class="fb-done" style="display:none">' +
+        '<span class="fb-done-ico" aria-hidden="true">✅</span>' +
+        '<p>感谢你的反馈！已经收到，我们会认真查看每一条建议。</p>' +
+        '<div class="fb-done-actions">' +
+          '<button class="auth-logout" id="fbAgainBtn" type="button">再写一条</button>' +
+          '<button class="auth-submit" id="fbDoneCloseBtn" type="button">关闭</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(backdrop);
+
+  var cat = '建议';
+  var contentEl = document.getElementById('fbContent');
+  var contactEl = document.getElementById('fbContact');
+  var msgEl = document.getElementById('fbMsg');
+  var submitBtn = document.getElementById('fbSubmitBtn');
+  var formWrap = document.getElementById('fbFormWrap');
+  var doneWrap = document.getElementById('fbDoneWrap');
+  var countEl = document.getElementById('fbCount');
+  var countWrap = document.getElementById('fbCountWrap');
+
+  function openModal() {
+    msgEl.textContent = '';
+    formWrap.style.display = 'block';
+    doneWrap.style.display = 'none';
+    backdrop.classList.add('open');
+    setTimeout(function () { contentEl.focus(); }, 30);
+  }
+  function closeModal() { backdrop.classList.remove('open'); }
+  window.__labOpenFeedback = openModal; // 以后运行页项目也能经桥接呼出
+
+  document.addEventListener('click', function (e) {
+    var trigger = e.target && e.target.closest ? e.target.closest('#feedbackTriggerBtn') : null;
+    if (trigger) openModal();
+  });
+  document.getElementById('fbCloseBtn').addEventListener('click', closeModal);
+  document.getElementById('fbDoneCloseBtn').addEventListener('click', closeModal);
+  backdrop.addEventListener('click', function (e) { if (e.target === backdrop) closeModal(); });
+  document.getElementById('fbAgainBtn').addEventListener('click', function () {
+    contentEl.value = '';
+    contactEl.value = '';
+    updateCount();
+    msgEl.textContent = '';
+    formWrap.style.display = 'block';
+    doneWrap.style.display = 'none';
+    contentEl.focus();
+  });
+  backdrop.querySelectorAll('.fb-cat').forEach(function (b) {
+    b.addEventListener('click', function () {
+      cat = b.getAttribute('data-cat');
+      backdrop.querySelectorAll('.fb-cat').forEach(function (x) {
+        x.classList.toggle('active', x === b);
+      });
+    });
+  });
+  function updateCount() {
+    var n = contentEl.value.length;
+    countEl.textContent = String(n);
+    countWrap.classList.toggle('over', n > 2000);
+  }
+  contentEl.addEventListener('input', updateCount);
+
+  submitBtn.addEventListener('click', function () {
+    msgEl.textContent = '';
+    var content = contentEl.value.trim();
+    var contact = contactEl.value.trim();
+    // 前端安全检测 + 长度 / 控制字符校验
+    var secErr = LabSecurity.check(content, {
+      label: '反馈内容', required: true, minLen: 5, maxLen: 2000, multiline: true
+    }) || LabSecurity.check(contact, { label: '联系方式', maxLen: 100 });
+    if (secErr) { msgEl.textContent = secErr; return; }
+    submitBtn.disabled = true;
+    submitBtn.textContent = '提交中…';
+    fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category: cat,
+        content: content,
+        contact: contact,
+        page: (location.hash || '#/').slice(0, 120)
+      })
+    })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          msgEl.textContent = (res.data && res.data.error) || '提交失败，请稍后重试';
+          return;
+        }
+        contentEl.value = '';
+        contactEl.value = '';
+        updateCount();
+        formWrap.style.display = 'none';
+        doneWrap.style.display = 'block';
+      })
+      .catch(function () {
+        msgEl.textContent = '无法连接后端服务（请确认 server.py 与 Nginx /api/ 代理已启动）';
+      })
+      .finally(function () {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '提交反馈';
+      });
+  });
+  // 内容框里 Ctrl+Enter 快捷提交
+  contentEl.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      submitBtn.click();
+    }
   });
 })();
 

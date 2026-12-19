@@ -15,7 +15,7 @@ import threading
 import time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote as urlquote, urlparse
+from urllib.parse import parse_qs, quote as urlquote, unquote, urlparse
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("AUTH_PORT", "3000"))
@@ -55,6 +55,133 @@ AVATAR_DATA_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+
 UPLOAD_DIR = os.environ.get("CHAT_UPLOAD_DIR", os.path.join(os.path.dirname(DB_PATH), "chat_uploads"))
 UPLOAD_LOCK = threading.Lock()
 UPLOAD_SESSIONS = {}  # uploadId -> 上传中的会话（分片暂存内存，finish 时落盘）
+
+# ===== 用户反馈 / 改进建议（/api/feedback）参数 =====
+FEEDBACK_BODY_MAX = 16384                                # 请求体上限
+FEEDBACK_MIN_CONTENT = 5                                 # 反馈内容最少字数
+FEEDBACK_MAX_CONTENT = 2000                              # 反馈内容最多字数
+FEEDBACK_MAX_CONTACT = 100                               # 联系方式最多字数
+FEEDBACK_MAX_PAGE = 120                                  # 来源页面最多字数
+FEEDBACK_CATEGORIES = ("建议", "问题反馈", "新功能", "其他")
+FEEDBACK_COOLDOWN_SECONDS = 20                           # 同一 IP 两次提交最短间隔
+FEEDBACK_MAX_PER_HOUR = 10                               # 同一 IP 每小时最多提交条数
+
+# 注册用户名白名单：中英文、数字、下划线、点、短横线、间隔号（防止奇怪字符进入账号体系）
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_\-一-龥.·]{2,24}$")
+
+
+# ===== 全站输入安全检测（防 SQL 注入 / XSS / 路径穿越 / 命令注入）=====
+class UnsafeInputError(ValueError):
+    """输入命中危险特征时抛出，由 do_GET / do_POST 统一转成 400 响应。"""
+
+
+SECURITY_RULES = [
+    ("SQL 注入", [
+        re.compile(r"(?i)\bunion\s+(?:all\s+|distinct\s+)?select\b"),
+        re.compile(r"(?i)\b(?:drop|truncate|alter)\s+(?:table|database|schema)\b"),
+        re.compile(r"(?i)\b(?:insert\s+into|delete\s+from|update\s+\w+\s+set)\b"),
+        re.compile(r"(?i)\bselect\b[\s\S]{0,80}?\bfrom\b"),
+        re.compile(r"(?i)\binformation_schema\b|\bxp_cmdshell\b|\binto\s+(?:out|dump)file\b"),
+        re.compile(r"(?i)\b(?:sleep|benchmark|pg_sleep|waitfor\s+delay)\s*\("),
+        re.compile(r"(?i);\s*(?:select|insert|update|delete|drop|alter|create|truncate|attach|pragma|exec(?:ute)?)\b"),
+        re.compile(r"(?i)(?:'|%27|\))\s*(?:or|and)\s+['\"]?\w+['\"]?\s*=\s*['\"]?\w+"),
+        re.compile(r"(?i)(?:'|%27|\))\s*(?:or|and)\s+\d+\s*(?:--|#|/\*)"),
+        re.compile(r"(?i)(?:'|%27)\s*(?:--|#|/\*)"),
+    ]),
+    ("XSS 脚本注入", [
+        re.compile(r"(?i)<\s*/?\s*script\b"),
+        re.compile(r"(?i)javascript\s*:"),
+        re.compile(r"(?i)\bdata\s*:\s*text/html"),
+        re.compile(r"(?i)\bon(?:error|load|click|mouseover|mouseenter|focus|blur|input|submit|change|toggle|animationstart|pointerover)\s*="),
+        re.compile(r"(?i)<\s*(?:iframe|object|embed|base|meta)\b"),
+        re.compile(r"(?i)expression\s*\("),
+    ]),
+    ("路径穿越", [
+        re.compile(r"(?i)(?:\.\.[/\\]|%2e%2e(?:%2f|%5c|/|\\)|\.\.%2f|\.\.%5c)"),
+    ]),
+    ("命令注入", [
+        re.compile(r"(?i)(?:;|\||&&|\$\()\s*(?:cat|ls|rm|wget|curl|nc|bash|sh|powershell|chmod|whoami|uname|id)\b"),
+        re.compile(r"(?i)(?:\$\(|`)[^`\n]*(?:cat|ls|rm|wget|curl|bash|sh)[^`\n]*(?:\)|`)"),
+    ]),
+]
+
+# 请求体字段名 → 中文提示名（让报错更容易看懂）
+FIELD_LABELS = {
+    "username": "用户名", "password": "密码", "text": "文本内容", "name": "名称",
+    "content": "反馈内容", "contact": "联系方式", "page": "页面地址", "category": "分类",
+    "target": "目标成员", "action": "操作", "q": "搜索关键词", "code": "房间码",
+    "avatar": "头像", "mime": "文件类型", "data": "数据", "mentions": "提及列表",
+}
+
+
+def detect_unsafe_input(value) -> str:
+    """检测字符串是否包含危险输入特征；命中返回威胁名称，否则空串。
+    同时检查原文与 URL 解码一次后的文本，防止 %27 / %3Cscript 之类编码绕过。"""
+    if not isinstance(value, str) or not value:
+        return ""
+    probe = value
+    if "%" in value:
+        try:
+            probe = value + "\n" + unquote(value)
+        except Exception:
+            probe = value
+    for label, patterns in SECURITY_RULES:
+        for pat in patterns:
+            if pat.search(probe):
+                return label
+    return ""
+
+
+def check_input_safe(value, field="输入") -> None:
+    """命中危险特征直接抛出 UnsafeInputError（带中文提示）。"""
+    threat = detect_unsafe_input(value)
+    if threat:
+        raise UnsafeInputError(f"{field}包含疑似 {threat} 的内容，请修改后重试")
+
+
+def check_control_chars(value, field="输入", allow_newline=False) -> None:
+    """拒绝 NUL 与其他控制字符（多行文本允许 \\n \\r \\t）。"""
+    for ch in value:
+        o = ord(ch)
+        if o == 0 or (o < 32 and not (allow_newline and ch in "\n\r\t")):
+            raise UnsafeInputError(f"{field}包含非法控制字符")
+
+
+def scan_json_inputs(obj, field="输入") -> None:
+    """递归扫描 JSON 请求体里的所有字符串值。"""
+    if isinstance(obj, str):
+        check_input_safe(obj, field)
+        check_control_chars(obj, field, allow_newline=True)
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            key = str(k)
+            scan_json_inputs(v, FIELD_LABELS.get(key, key[:24] or field))
+    elif isinstance(obj, list):
+        for v in obj:
+            scan_json_inputs(v, field)
+
+
+# 反馈提交频率限制（内存记录，服务重启后重置）
+_feedback_lock = threading.Lock()
+_feedback_log = {}  # ip -> [时间戳]
+
+
+def feedback_attempt_allowed(ip: str):
+    """检查反馈提交频率。返回 (是否允许, 错误提示)。"""
+    now = time.time()
+    with _feedback_lock:
+        arr = [t for t in _feedback_log.get(ip, []) if now - t < 3600]
+        if arr and now - arr[-1] < FEEDBACK_COOLDOWN_SECONDS:
+            wait = int(FEEDBACK_COOLDOWN_SECONDS - (now - arr[-1])) + 1
+            return False, f"提交太频繁，请 {wait} 秒后再试"
+        if len(arr) >= FEEDBACK_MAX_PER_HOUR:
+            return False, "提交过于频繁，请稍后再试"
+        arr.append(now)
+        _feedback_log[ip] = arr
+        if len(_feedback_log) > 10000:
+            for k in [k for k, v in _feedback_log.items() if not v or now - v[-1] > 3600]:
+                del _feedback_log[k]
+        return True, ""
 
 
 def like_escape(s: str) -> str:
@@ -233,6 +360,22 @@ def init_db():
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_chat_reactions_msg ON chat_reactions (message_id)"
         )
+        # ===== 用户反馈 / 改进建议 =====
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT '建议',
+                content TEXT NOT NULL,
+                contact TEXT NOT NULL DEFAULT '',
+                page TEXT NOT NULL DEFAULT '',
+                ip TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback (created_at)")
         conn.commit()
 
 
@@ -262,6 +405,7 @@ class AuthHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         if extra_headers:
             for k, v in extra_headers:
                 self.send_header(k, v)
@@ -269,13 +413,26 @@ class AuthHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self, max_len=8192):
-        length = int(self.headers.get("Content-Length", "0") or "0")
+        try:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+        except (TypeError, ValueError):
+            return None
         if length <= 0 or length > max_len:
             return None
         try:
-            return json.loads(self.rfile.read(length).decode("utf-8"))
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
         except Exception:
             return None
+        # 全站输入安全检测：请求体里的每个字符串都过一遍危险特征扫描
+        scan_json_inputs(data)
+        return data
+
+    def _check_query_safe(self, parsed) -> None:
+        """查询字符串安全检测：所有参数名与参数值都过一遍危险特征扫描。"""
+        for key, vals in parse_qs(parsed.query).items():
+            check_input_safe(key, "查询参数")
+            for v in vals:
+                check_input_safe(v, f"参数 {key[:24]}")
 
     def _client_ip(self) -> str:
         """获取客户端真实 IP：优先取 Nginx 传入的 X-Real-IP / X-Forwarded-For。"""
@@ -1281,8 +1438,57 @@ class AuthHandler(BaseHTTPRequestHandler):
 
         return self._send_json(404, {"error": "Not found"})
 
+    def _handle_feedback(self):
+        """提交网站反馈 / 改进意见（POST /api/feedback，匿名与登录用户均可提交）"""
+        data = self._read_json(max_len=FEEDBACK_BODY_MAX)
+        if not isinstance(data, dict):
+            return self._send_json(400, {"error": "请求格式错误"})
+        category = str(data.get("category", "建议") or "建议").strip()
+        if category not in FEEDBACK_CATEGORIES:
+            category = "其他"
+        content = str(data.get("content", "") or "").strip()
+        contact = str(data.get("contact", "") or "").strip()
+        page = str(data.get("page", "") or "").strip()
+        # 二次显式校验（_read_json 已做过统一扫描，这里给出更贴近字段的中文提示）
+        check_input_safe(content, "反馈内容")
+        check_input_safe(contact, "联系方式")
+        check_input_safe(page, "页面地址")
+        check_control_chars(content, "反馈内容", allow_newline=True)
+        check_control_chars(contact, "联系方式")
+        check_control_chars(page, "页面地址")
+        if not (FEEDBACK_MIN_CONTENT <= len(content) <= FEEDBACK_MAX_CONTENT):
+            return self._send_json(400, {"error": f"反馈内容需为 {FEEDBACK_MIN_CONTENT}-{FEEDBACK_MAX_CONTENT} 字"})
+        if len(contact) > FEEDBACK_MAX_CONTACT:
+            return self._send_json(400, {"error": f"联系方式最多 {FEEDBACK_MAX_CONTACT} 字"})
+        if len(page) > FEEDBACK_MAX_PAGE:
+            page = page[:FEEDBACK_MAX_PAGE]
+        ip = self._client_ip()
+        allowed, err = feedback_attempt_allowed(ip)
+        if not allowed:
+            return self._send_json(429, {"error": err})
+        username = self._current_user()
+        now = int(time.time())
+        with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+            cur = conn.execute(
+                """INSERT INTO feedback (username, category, content, contact, page, ip, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (username, category, content, contact, page, ip, now),
+            )
+            fid = cur.lastrowid
+            conn.commit()
+        return self._send_json(200, {"ok": True, "id": fid})
+
     def do_GET(self):
+        try:
+            return self._do_get()
+        except UnsafeInputError as e:
+            return self._send_json(400, {"error": str(e)})
+
+    def _do_get(self):
         parsed = urlparse(self.path)
+        if ".." in parsed.path:
+            return self._send_json(400, {"error": "非法请求路径"})
+        self._check_query_safe(parsed)
         if parsed.path == "/api/me":
             token = self._get_session_token()
             if not token:
@@ -1305,7 +1511,17 @@ class AuthHandler(BaseHTTPRequestHandler):
         return self._send_json(404, {"error": "Not found"})
 
     def do_POST(self):
+        try:
+            return self._do_post()
+        except UnsafeInputError as e:
+            return self._send_json(400, {"error": str(e)})
+
+    def _do_post(self):
         parsed = urlparse(self.path)
+        if ".." in parsed.path:
+            return self._send_json(400, {"error": "非法请求路径"})
+        if parsed.path == "/api/feedback":
+            return self._handle_feedback()
         if parsed.path == "/api/logout":
             token = self._get_session_token()
             if token:
@@ -1326,6 +1542,9 @@ class AuthHandler(BaseHTTPRequestHandler):
 
         now = int(time.time())
         if self.path == "/api/register":
+            # 用户名白名单：注册时只允许中英文 / 数字 / 下划线 / 点 / 短横线
+            if not USERNAME_RE.match(username):
+                return self._send_json(400, {"error": "用户名仅支持中英文、数字、下划线、点和短横线（2-24 位）"})
             ip = self._client_ip()
             # 频率限制：同一 IP 每小时最多尝试若干次
             if not register_attempt_allowed(ip):
