@@ -881,6 +881,7 @@ canvas#ambientDust {
 
 /* 反馈弹窗（复用登录弹窗外壳 .auth-*） */
 #feedbackTriggerBtn:hover { border-color: var(--accent); color: var(--accent); }
+.head-log[hidden] { display: none !important; }
 .fb-modal { max-width: 440px; }
 .fb-intro { font-size: 12px; color: var(--muted, #9aa0a6); line-height: 1.6; margin: 0 0 12px; }
 .fb-cats { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -902,6 +903,43 @@ canvas#ambientDust {
 .fb-done p { font-size: 13px; color: var(--muted, #9aa0a6); line-height: 1.7; margin: 0 0 16px; }
 .fb-done-actions { display: flex; gap: 8px; }
 .fb-done-actions .auth-logout { flex: 1; }
+
+/* 反馈管理页（#/admin，仅管理员可见） */
+.admin-panel { max-width: 780px; }
+.admin-topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.admin-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.admin-filter {
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--panel-2); color: var(--text-dim); cursor: pointer; font-size: 13px;
+}
+.admin-filter.is-active { color: var(--accent); border-color: var(--accent); background: rgba(230,168,76,.10); font-weight: 600; }
+.admin-filter .n { margin-left: 5px; font-variant-numeric: tabular-nums; opacity: .8; }
+.fb-item { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+.fb-item.st-new { border-left: 3px solid var(--accent); }
+.fb-item-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--text-dim); }
+.fb-item-id { font-weight: 700; color: var(--text); }
+.fb-badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); }
+.fb-badge.cat { color: var(--accent-2); border-color: var(--accent-2); background: rgba(107,189,208,.10); }
+.fb-badge.st-new { color: var(--accent); border-color: var(--accent); background: rgba(230,168,76,.10); }
+.fb-badge.st-read { color: var(--accent-2); border-color: var(--accent-2); background: rgba(107,189,208,.10); }
+.fb-badge.st-done { color: #22c55e; border-color: rgba(34,197,94,.55); background: rgba(34,197,94,.10); }
+.fb-item-content { white-space: pre-wrap; word-break: break-word; line-height: 1.65; font-size: 14px; margin: 0 0 10px; color: var(--text); }
+.fb-item-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-dim); margin-bottom: 10px; }
+.fb-item-meta code { background: var(--panel-2); padding: 1px 6px; border-radius: 5px; font-size: 11px; word-break: break-all; }
+.fb-item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-act {
+  padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 12px;
+}
+.fb-act:hover { border-color: var(--accent); color: var(--accent); }
+.fb-act.danger:hover { border-color: #f87171; color: #f87171; }
+.fb-act:disabled { opacity: .55; cursor: not-allowed; }
+.admin-empty { text-align: center; color: var(--text-dim); padding: 40px 0; font-size: 14px; }
+.admin-load-more { display: block; margin: 16px auto 0; }
+.admin-note { font-size: 13px; color: var(--text-dim); line-height: 1.7; }
+.admin-note code { background: var(--panel-2); padding: 1px 6px; border-radius: 5px; }
+.admin-gate { text-align: center; padding: 34px 0; }
+.admin-gate p { color: var(--text-dim); font-size: 14px; line-height: 1.7; margin: 0 0 16px; }
 
 @media (prefers-reduced-motion: reduce) {
   canvas#ambientDust, .route-beam, .card-cover-sheen { display: none !important; }
@@ -8868,6 +8906,16 @@ window.LabSecurity = LabSecurity;
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.4.1',
+    date: '2026-12-19 09:32',
+    notes: [
+      '新增反馈管理页（#/admin）：管理员登录后主页顶栏显示「🛠 管理」入口，可查看全部用户反馈（类型 / 用户 / 时间 / 内容 / 联系方式 / 来源 / IP），按状态筛选（全部 / 待处理 / 已读 / 已处理）并显示各状态数量，支持标为已读、标为已处理、恢复待处理、二次确认删除、复制联系方式与加载更多；反馈内容全部以纯文本安全渲染',
+      'server.py 新增管理员接口 GET/POST /api/admin/feedback（列表 / 改状态 / 删除），仅管理员可访问并跳过冷却限制；feedback 表自动迁移补上 status / handled_at 字段；/api/me 与登录 / 注册响应新增 isAdmin 字段',
+      '管理员判定：默认最早注册的账号（users.id 最小）为管理员；也可用环境变量 AUTH_ADMIN_USERS 指定（逗号分隔用户名，如 AUTH_ADMIN_USERS=alice,bob）',
+      '登录弹窗对管理员额外显示「🛠 进入反馈管理页」入口；Esc 键可从管理页返回主页',
+    ],
+  },
+  {
     version: 'v2.4',
     date: '2026-12-19 09:27',
     notes: [
@@ -9474,6 +9522,7 @@ const view = document.getElementById('view');
      #/p/<slug>    项目简介页
      #/play/<slug> 项目运行页
      #/changelog   更新日志页
+     #/admin       反馈管理页（仅管理员可访问）
      其他任意 hash → 404
    ============================================================ */
 function parseHash() {
@@ -9484,6 +9533,7 @@ function parseHash() {
   if (m) return { name: 'play', slug: m[1] };
   if (!h || h === '#' || h === '#/') return { name: 'home' };
   if (/^#\/changelog$/i.test(h)) return { name: 'changelog' };
+  if (/^#\/admin$/i.test(h)) return { name: 'admin' };
   return { name: 'notfound' };
 }
 
@@ -9664,6 +9714,7 @@ function renderHome() {
         '<button class="btn head-log" id="luckyBtn" type="button" title="手气不错：随机打开一个实验">🎲 随机</button>' +
         '<button class="btn head-log" id="authTriggerBtn" type="button" title="账号登录">🔐 登录</button>' +
         '<button class="btn head-log" id="feedbackTriggerBtn" type="button" title="提交反馈与改进建议">📝 反馈</button>' +
+        '<a class="btn head-log" id="adminEntryBtn" href="#/admin" title="反馈管理（管理员）" hidden>🛠 管理</a>' +
         '<button class="btn theme-btn" id="themeToggle" type="button" aria-label="切换深浅主题">' +
           '<span class="theme-ico" id="themeIco" aria-hidden="true">' +
             '<svg class="ico-sun" viewBox="0 0 24 24">' +
@@ -9715,6 +9766,8 @@ function renderHome() {
     b.addEventListener('click', function () { applyFilter(b.dataset.cat); });
   });
   bindCardTilt();
+  // 顶栏重建后恢复「🛠 管理」入口的显示状态（管理员登录时才显示）
+  if (typeof window.__labSyncAuthUI === 'function') window.__labSyncAuthUI();
 }
 
 /* ===== 项目分类筛选 + FLIP 网格重排动画 =====
@@ -10123,6 +10176,271 @@ function renderChangelog() {
     '</article>';
 }
 
+/* 反馈管理页（#/admin）：仅管理员可查看 / 处理用户反馈。
+   数据来自 /api/admin/feedback（带登录 Cookie），权限由后端强制校验；
+   所有反馈内容用 textContent 渲染，避免任何 HTML 注入。 */
+function renderAdmin() {
+  view.innerHTML =
+    '<article class="panel admin-panel">' +
+      '<div class="admin-topbar">' +
+        '<a class="btn" href="#/" aria-label="返回主页">← 返回主页</a>' +
+        '<button class="btn" id="adminRefreshBtn" type="button">🔄 刷新</button>' +
+      '</div>' +
+      '<h1 class="log-title">🛠 反馈管理</h1>' +
+      '<p class="log-sub">查看用户提交的反馈与改进建议，可标记处理状态或删除。</p>' +
+      '<div id="adminBody"><p class="admin-empty">加载中…</p></div>' +
+    '</article>';
+
+  var body = document.getElementById('adminBody');
+  var state = { status: 'all', items: [], counts: { all: 0, new: 0, read: 0, done: 0 }, hasMore: false, loading: false };
+  var STATUS_LABELS = { new: '待处理', read: '已读', done: '已处理' };
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmtTime(ts) {
+    if (!ts) return '';
+    var d = new Date(ts * 1000);
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function showGate(text, btnText, onClick) {
+    body.replaceChildren();
+    var box = el('div', 'admin-gate');
+    box.appendChild(el('p', '', text));
+    if (btnText) {
+      var b = el('button', 'btn', btnText);
+      b.type = 'button';
+      b.addEventListener('click', onClick);
+      box.appendChild(b);
+    }
+    body.appendChild(box);
+  }
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) { return false; }
+  }
+  function copyText(text, btn) {
+    function done(ok) {
+      var old = btn.getAttribute('data-label') || btn.textContent;
+      btn.textContent = ok ? '✅ 已复制' : '❌ 复制失败';
+      setTimeout(function () { btn.textContent = old; }, 1500);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+    } else {
+      done(fallbackCopy(text));
+    }
+  }
+
+  function load(reset) {
+    if (state.loading) return;
+    state.loading = true;
+    if (reset) { state.items = []; state.hasMore = false; }
+    var url = '/api/admin/feedback?status=' + encodeURIComponent(state.status) + '&limit=30';
+    if (!reset && state.items.length) url += '&before=' + state.items[state.items.length - 1].id;
+    fetch(url, { credentials: 'same-origin' })
+      .then(function (r) {
+        return r.json()
+          .catch(function () { return { error: 'HTTP ' + r.status }; })
+          .then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
+      })
+      .then(function (res) {
+        state.loading = false;
+        if (res.status === 401) {
+          showGate('请先登录管理员账号后再查看反馈。', '🔐 打开登录', function () { if (window.__labOpenAuth) window.__labOpenAuth(); });
+          return;
+        }
+        if (res.status === 403) {
+          showGate('当前账号没有管理员权限。默认最早注册的账号是管理员，也可以在服务器环境变量 AUTH_ADMIN_USERS 中指定管理员用户名（逗号分隔）。', '← 返回主页', function () { location.hash = '#/'; });
+          return;
+        }
+        if (!res.ok) {
+          showGate((res.data && res.data.error) || '加载失败，请稍后重试', '重试', function () { load(true); });
+          return;
+        }
+        if (reset) state.items = [];
+        state.items = state.items.concat(res.data.items || []);
+        state.counts = res.data.counts || state.counts;
+        state.hasMore = !!res.data.hasMore;
+        renderList();
+      })
+      .catch(function () {
+        state.loading = false;
+        showGate('无法连接后端服务（请确认 server.py 与 Nginx /api/ 代理已启动）', '重试', function () { load(true); });
+      });
+  }
+
+  function postAction(payload, onOk, onErr) {
+    fetch('/api/admin/feedback', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then(function (r) {
+        return r.json()
+          .catch(function () { return { error: 'HTTP ' + r.status }; })
+          .then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
+      })
+      .then(function (res) {
+        if (!res.ok) { onErr((res.data && res.data.error) || '操作失败，请稍后重试'); return; }
+        onOk(res.data);
+      })
+      .catch(function () { onErr('网络异常，请稍后重试'); });
+  }
+
+  function applyCountDelta(oldStatus, newStatus) {
+    if (oldStatus && state.counts[oldStatus] > 0) state.counts[oldStatus]--;
+    if (newStatus) state.counts[newStatus] = (state.counts[newStatus] || 0) + 1;
+  }
+
+  function buildItem(item) {
+    var card = el('section', 'fb-item st-' + item.status);
+    var head = el('div', 'fb-item-head');
+    head.appendChild(el('span', 'fb-item-id', '#' + item.id));
+    head.appendChild(el('span', 'fb-badge cat', item.category || '建议'));
+    head.appendChild(el('span', '', item.username ? ('👤 ' + item.username) : '👤 匿名'));
+    head.appendChild(el('span', '', '🕒 ' + fmtTime(item.createdAt)));
+    head.appendChild(el('span', 'fb-badge st-' + item.status, STATUS_LABELS[item.status] || item.status));
+    card.appendChild(head);
+
+    card.appendChild(el('p', 'fb-item-content', item.content));
+
+    var meta = el('div', 'fb-item-meta');
+    if (item.contact) {
+      var ct = el('span', '', '📮 联系方式：');
+      ct.appendChild(el('code', '', item.contact));
+      meta.appendChild(ct);
+      var cp = el('button', 'fb-act', '📋 复制联系方式');
+      cp.type = 'button';
+      cp.setAttribute('data-label', cp.textContent);
+      cp.addEventListener('click', function () { copyText(item.contact, cp); });
+      meta.appendChild(cp);
+    }
+    if (item.page) {
+      var pg = el('span', '', '📍 来源：');
+      pg.appendChild(el('code', '', item.page));
+      meta.appendChild(pg);
+    }
+    if (item.ip) meta.appendChild(el('span', '', '🌐 IP：' + item.ip));
+    if (item.handledAt) meta.appendChild(el('span', '', '✅ 处理于 ' + fmtTime(item.handledAt)));
+    card.appendChild(meta);
+
+    var actions = el('div', 'fb-item-actions');
+    var itemMsg = el('span', 'admin-note', '');
+    function actBtn(label, cls, onClick) {
+      var b = el('button', 'fb-act' + (cls ? ' ' + cls : ''), label);
+      b.type = 'button';
+      b.addEventListener('click', function () { itemMsg.textContent = ''; onClick(b); });
+      actions.appendChild(b);
+      return b;
+    }
+    function changeStatus(next, btn) {
+      btn.disabled = true;
+      postAction({ id: item.id, action: 'status', status: next }, function (data) {
+        var old = item.status;
+        item.status = next;
+        item.handledAt = (data.item && data.item.handledAt) || 0;
+        applyCountDelta(old, next);
+        // 当前筛选状态下列表不再匹配该条时移出列表
+        if (state.status !== 'all' && state.status !== next) {
+          state.items = state.items.filter(function (x) { return x.id !== item.id; });
+        }
+        renderList();
+      }, function (err) {
+        btn.disabled = false;
+        itemMsg.textContent = '⚠️ ' + err;
+      });
+    }
+    if (item.status === 'new') {
+      actBtn('📖 标为已读', '', function (b) { changeStatus('read', b); });
+    }
+    if (item.status !== 'done') {
+      actBtn('✅ 标为已处理', '', function (b) { changeStatus('done', b); });
+    }
+    if (item.status !== 'new') {
+      actBtn('↩️ 恢复待处理', '', function (b) { changeStatus('new', b); });
+    }
+    var armed = false;
+    actBtn('🗑 删除', 'danger', function (b) {
+      if (!armed) {
+        armed = true;
+        b.textContent = '再点一次确认删除';
+        return;
+      }
+      b.disabled = true;
+      postAction({ id: item.id, action: 'delete' }, function () {
+        if (state.counts[item.status] > 0) state.counts[item.status]--;
+        if (state.counts.all > 0) state.counts.all--;
+        state.items = state.items.filter(function (x) { return x.id !== item.id; });
+        renderList();
+      }, function (err) {
+        armed = false;
+        b.disabled = false;
+        b.textContent = '🗑 删除';
+        itemMsg.textContent = '⚠️ ' + err;
+      });
+    });
+    actions.appendChild(itemMsg);
+    card.appendChild(actions);
+    return card;
+  }
+
+  function renderList() {
+    body.replaceChildren();
+    // 状态筛选栏（带各状态数量）
+    var filters = el('div', 'admin-filters');
+    [['all', '全部'], ['new', '待处理'], ['read', '已读'], ['done', '已处理']].forEach(function (f) {
+      var b = el('button', 'admin-filter' + (state.status === f[0] ? ' is-active' : ''), f[1]);
+      b.type = 'button';
+      b.appendChild(el('span', 'n', String(state.counts[f[0]] || 0)));
+      b.addEventListener('click', function () {
+        if (state.status === f[0]) return;
+        state.status = f[0];
+        load(true);
+      });
+      filters.appendChild(b);
+    });
+    body.appendChild(filters);
+
+    if (!state.items.length) {
+      body.appendChild(el('p', 'admin-empty', state.status === 'all' ? '还没有收到任何反馈。' : '这个状态下暂无反馈。'));
+      return;
+    }
+    state.items.forEach(function (item) { body.appendChild(buildItem(item)); });
+    if (state.hasMore) {
+      var more = el('button', 'btn admin-load-more', '加载更多');
+      more.type = 'button';
+      more.addEventListener('click', function () {
+        more.disabled = true;
+        more.textContent = '加载中…';
+        load(false);
+      });
+      body.appendChild(more);
+    }
+  }
+
+  var refreshBtn = document.getElementById('adminRefreshBtn');
+  if (refreshBtn) refreshBtn.addEventListener('click', function () {
+    state.loading = false;
+    load(true);
+  });
+  load(true);
+}
+
 /* 友好的 404：沿用工作台语言——索引式错误编号 + 琥珀标记；编号随机，每次迷路都是"新档案" */
 function renderNotFound() {
   var no = String(Math.floor(Math.random() * 999) + 1).padStart(3, '0');
@@ -10142,6 +10460,7 @@ function render(route) {
   if (route.name === 'intro') return bySlug(route.slug) ? renderIntro(route.slug) : renderNotFound();
   if (route.name === 'play')  return bySlug(route.slug) ? renderPlay(route.slug)  : renderNotFound();
   if (route.name === 'changelog') return renderChangelog();
+  if (route.name === 'admin') return renderAdmin();
   return renderNotFound();
 }
 
@@ -10276,7 +10595,7 @@ window.addEventListener('keydown', function (e) {
   }
   const r = currentRoute;
   if (r.name === 'play') location.hash = '#/p/' + r.slug;
-  else if (r.name === 'intro' || r.name === 'changelog' || r.name === 'notfound') location.hash = '#/';
+  else if (r.name === 'intro' || r.name === 'changelog' || r.name === 'admin' || r.name === 'notfound') location.hash = '#/';
   // 已经在主页：Esc 不做事
 });
 
@@ -10634,12 +10953,14 @@ window.addEventListener('message', function (e) {
       '</div>' +
       '<div id="authLoggedWrap" class="auth-logged" style="display:none">' +
         '<div class="auth-user-card">当前已登录：<strong id="authCurrentUser"></strong></div>' +
+        '<a class="auth-logout" id="authGoAdmin" href="#/admin" style="display:none;text-align:center;text-decoration:none">🛠 进入反馈管理页</a>' +
         '<button class="auth-logout" id="authLogoutBtn" type="button">退出登录</button>' +
       '</div>' +
     '</div>';
   document.body.appendChild(backdrop);
 
   var currentUser = null;
+  var isAdmin = false;
   var mode = 'login';
   var formWrap = document.getElementById('authFormWrap');
   var loggedWrap = document.getElementById('authLoggedWrap');
@@ -10651,6 +10972,10 @@ window.addEventListener('message', function (e) {
   var passInput = document.getElementById('authPass');
 
   function syncTriggerBtn() {
+    // 管理员状态同步到全局：顶栏「🛠 管理」入口按需显示（renderHome 重建 DOM 后会再调一次）
+    window.__labIsAdmin = !!isAdmin;
+    var adminBtn = document.getElementById('adminEntryBtn');
+    if (adminBtn) adminBtn.hidden = !isAdmin;
     var btn = document.getElementById('authTriggerBtn');
     if (!btn) return;
     if (currentUser) {
@@ -10683,7 +11008,12 @@ window.addEventListener('message', function (e) {
       titleEl.textContent = '账号信息';
       formWrap.style.display = 'none';
       loggedWrap.style.display = 'flex';
-      document.getElementById('authCurrentUser').textContent = currentUser;
+      document.getElementById('authCurrentUser').textContent = currentUser + (isAdmin ? '（管理员）' : '');
+      var goAdmin = document.getElementById('authGoAdmin');
+      if (goAdmin) {
+        goAdmin.style.display = isAdmin ? 'block' : 'none';
+        goAdmin.onclick = closeModal; // 点进管理页时顺手关掉弹窗
+      }
     } else {
       formWrap.style.display = 'block';
       loggedWrap.style.display = 'none';
@@ -10698,6 +11028,8 @@ window.addEventListener('message', function (e) {
   }
   // 供运行页里的项目（聊天室）通过桥接消息打开登录弹窗
   window.__labOpenAuth = openModal;
+  // 主页重渲染后同步登录态 / 管理员入口显示
+  window.__labSyncAuthUI = syncTriggerBtn;
 
   document.addEventListener('click', function (e) {
     var trigger = e.target && e.target.closest ? e.target.closest('#authTriggerBtn') : null;
@@ -10738,9 +11070,12 @@ window.addEventListener('message', function (e) {
           return;
         }
         currentUser = res.data.username;
+        isAdmin = !!(res.data && res.data.isAdmin);
         passInput.value = '';
         syncTriggerBtn();
         closeModal();
+        // 在管理页登录成功后自动重新加载列表（替换掉"请先登录"提示）
+        if (currentRoute.name === 'admin' && document.querySelector('.admin-gate')) renderAdmin();
       })
       .catch(function () {
         msgEl.textContent = '无法连接后端服务（请确认 server.py 与 Nginx /api/ 代理已启动）';
@@ -10752,6 +11087,7 @@ window.addEventListener('message', function (e) {
     fetch('/api/logout', { method: 'POST' })
       .finally(function () {
         currentUser = null;
+        isAdmin = false;
         syncTriggerBtn();
         closeModal();
       });
@@ -10763,7 +11099,10 @@ window.addEventListener('message', function (e) {
     .then(function (d) {
       if (d && d.loggedIn && d.username) {
         currentUser = d.username;
+        isAdmin = !!d.isAdmin;
         syncTriggerBtn();
+        // 直接打开 #/admin 时：静默登录态拿到后再触发一次管理页加载
+        if (isAdmin && currentRoute.name === 'admin' && document.querySelector('.admin-gate')) renderAdmin();
       }
     })
     .catch(function () {});

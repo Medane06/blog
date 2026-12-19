@@ -65,6 +65,14 @@ FEEDBACK_MAX_PAGE = 120                                  # 来源页面最多字
 FEEDBACK_CATEGORIES = ("建议", "问题反馈", "新功能", "其他")
 FEEDBACK_COOLDOWN_SECONDS = 20                           # 同一 IP 两次提交最短间隔
 FEEDBACK_MAX_PER_HOUR = 10                               # 同一 IP 每小时最多提交条数
+FEEDBACK_STATUSES = ("new", "read", "done")              # 待处理 / 已读 / 已处理
+ADMIN_FEEDBACK_PAGE = 30                                 # 管理页每页条数
+ADMIN_FEEDBACK_PAGE_MAX = 100
+
+# ===== 管理员账号（可访问 /api/admin/* 与 #/admin 页面）=====
+# 可用环境变量 AUTH_ADMIN_USERS 指定（逗号分隔用户名，如 "alice,bob"）；
+# 未设置时默认把最早注册的账号（users.id 最小）当作管理员（站长自己的号）。
+ADMIN_USERS = {u.strip() for u in os.environ.get("AUTH_ADMIN_USERS", "").split(",") if u.strip()}
 
 # 注册用户名白名单：中英文、数字、下划线、点、短横线、间隔号（防止奇怪字符进入账号体系）
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_\-一-龥.·]{2,24}$")
@@ -371,10 +379,16 @@ def init_db():
                 contact TEXT NOT NULL DEFAULT '',
                 page TEXT NOT NULL DEFAULT '',
                 ip TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'new',
                 created_at INTEGER NOT NULL
             )
             """
         )
+        # 旧库迁移：补上反馈处理状态 / 处理时间字段
+        ensure_cols("feedback", [
+            ("status", "TEXT NOT NULL DEFAULT 'new'"),
+            ("handled_at", "INTEGER NOT NULL DEFAULT 0"),
+        ])
         conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback (created_at)")
         conn.commit()
 
@@ -476,6 +490,116 @@ class AuthHandler(BaseHTTPRequestHandler):
                     conn.commit()
                 return ""
             return row[0]
+
+    # ========== 管理员：反馈管理（/api/admin/feedback） ==========
+    def _is_admin(self, username: str, conn=None) -> bool:
+        """判断是否为管理员。AUTH_ADMIN_USERS 未配置时默认最早注册的账号是管理员。"""
+        if not username:
+            return False
+        if ADMIN_USERS:
+            return username in ADMIN_USERS
+        if conn is not None:
+            row = conn.execute("SELECT username FROM users ORDER BY id ASC LIMIT 1").fetchone()
+            return bool(row and row[0] == username)
+        with sqlite3.connect(DB_PATH) as c2:
+            row = c2.execute("SELECT username FROM users ORDER BY id ASC LIMIT 1").fetchone()
+            return bool(row and row[0] == username)
+
+    def _feedback_item_dict(self, row):
+        return {
+            "id": row[0], "username": row[1] or "", "category": row[2] or "建议",
+            "content": row[3] or "", "contact": row[4] or "", "page": row[5] or "",
+            "ip": row[6] or "", "status": row[7] or "new",
+            "createdAt": row[8] or 0, "handledAt": row[9] or 0,
+        }
+
+    def _handle_feedback_admin_get(self, parsed):
+        """管理页拉取反馈列表（GET /api/admin/feedback?status=&before=&limit=）"""
+        username = self._current_user()
+        if not username:
+            return self._send_json(401, {"error": "请先登录"})
+        if not self._is_admin(username):
+            return self._send_json(403, {"error": "无权限：仅管理员可访问"})
+        qs = parse_qs(parsed.query)
+        status = (qs.get("status") or ["all"])[0].strip().lower()
+        if status not in ("all",) + FEEDBACK_STATUSES:
+            return self._send_json(400, {"error": "状态参数不正确"})
+        try:
+            before = int((qs.get("before") or ["0"])[0])
+            limit = int((qs.get("limit") or [str(ADMIN_FEEDBACK_PAGE)])[0])
+        except ValueError:
+            return self._send_json(400, {"error": "参数错误"})
+        before = max(0, before)
+        limit = max(1, min(limit, ADMIN_FEEDBACK_PAGE_MAX))
+        cols = "id, username, category, content, contact, page, ip, status, created_at, handled_at"
+        where, args = [], []
+        if status != "all":
+            where.append("status = ?")
+            args.append(status)
+        if before > 0:
+            where.append("id < ?")
+            args.append(before)
+        sql = "SELECT " + cols + " FROM feedback"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY id DESC LIMIT ?"
+        args.append(limit + 1)  # 多取一条判断是否还有更多
+        with sqlite3.connect(DB_PATH) as conn:
+            rows = conn.execute(sql, tuple(args)).fetchall()
+            has_more = len(rows) > limit
+            rows = rows[:limit]
+            counts = {"all": 0, "new": 0, "read": 0, "done": 0}
+            for st, c in conn.execute("SELECT status, COUNT(*) FROM feedback GROUP BY status"):
+                counts["all"] += c
+                if st in counts:
+                    counts[st] = c
+        items = [self._feedback_item_dict(r) for r in rows]
+        return self._send_json(200, {"ok": True, "items": items, "counts": counts, "hasMore": has_more})
+
+    def _handle_feedback_admin_post(self):
+        """管理页操作反馈（POST /api/admin/feedback）：修改状态 / 删除"""
+        username = self._current_user()
+        if not username:
+            return self._send_json(401, {"error": "请先登录"})
+        if not self._is_admin(username):
+            return self._send_json(403, {"error": "无权限：仅管理员可访问"})
+        data = self._read_json(max_len=8192)
+        if not isinstance(data, dict):
+            return self._send_json(400, {"error": "请求格式错误"})
+        try:
+            fid = int(data.get("id") or 0)
+        except (TypeError, ValueError):
+            fid = 0
+        if fid <= 0:
+            return self._send_json(400, {"error": "参数错误"})
+        action = str(data.get("action", "") or "")
+        now = int(time.time())
+        with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+            row = conn.execute("SELECT id FROM feedback WHERE id = ?", (fid,)).fetchone()
+            if not row:
+                return self._send_json(404, {"error": "反馈不存在或已删除"})
+            if action == "status":
+                status = str(data.get("status", "") or "").strip().lower()
+                if status not in FEEDBACK_STATUSES:
+                    return self._send_json(400, {"error": "状态参数不正确"})
+                handled_at = now if status in ("read", "done") else 0
+                conn.execute(
+                    "UPDATE feedback SET status = ?, handled_at = ? WHERE id = ?",
+                    (status, handled_at, fid),
+                )
+                conn.commit()
+            elif action == "delete":
+                conn.execute("DELETE FROM feedback WHERE id = ?", (fid,))
+                conn.commit()
+                return self._send_json(200, {"ok": True, "deleted": fid})
+            else:
+                return self._send_json(400, {"error": "未知操作"})
+            row = conn.execute(
+                "SELECT id, username, category, content, contact, page, ip, status, created_at, handled_at FROM feedback WHERE id = ?",
+                (fid,),
+            ).fetchone()
+            item = self._feedback_item_dict(row)
+        return self._send_json(200, {"ok": True, "item": item})
 
     # ========== 在线聊天室（/api/chat/*） ==========
     def _chat_member(self, conn, code: str, username: str):
@@ -1489,6 +1613,8 @@ class AuthHandler(BaseHTTPRequestHandler):
         if ".." in parsed.path:
             return self._send_json(400, {"error": "非法请求路径"})
         self._check_query_safe(parsed)
+        if parsed.path == "/api/admin/feedback":
+            return self._handle_feedback_admin_get(parsed)
         if parsed.path == "/api/me":
             token = self._get_session_token()
             if not token:
@@ -1503,7 +1629,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                         conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
                         conn.commit()
                     return self._send_json(200, {"loggedIn": False})
-                return self._send_json(200, {"loggedIn": True, "username": row[0]})
+                return self._send_json(200, {"loggedIn": True, "username": row[0], "isAdmin": self._is_admin(row[0])})
         if parsed.path == "/api/chat/file":
             return self._handle_chat_file(parsed)
         if parsed.path.startswith("/api/chat/"):
@@ -1520,6 +1646,8 @@ class AuthHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         if ".." in parsed.path:
             return self._send_json(400, {"error": "非法请求路径"})
+        if parsed.path == "/api/admin/feedback":
+            return self._handle_feedback_admin_post()
         if parsed.path == "/api/feedback":
             return self._handle_feedback()
         if parsed.path == "/api/logout":
@@ -1598,7 +1726,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                     return self._send_json(409, {"error": "用户名已存在"})
             return self._send_json(
                 200,
-                {"ok": True, "username": username},
+                {"ok": True, "username": username, "isAdmin": self._is_admin(username)},
                 [self._set_session_cookie(token, SESSION_TTL)],
             )
 
@@ -1617,7 +1745,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                 conn.commit()
             return self._send_json(
                 200,
-                {"ok": True, "username": username},
+                {"ok": True, "username": username, "isAdmin": self._is_admin(username)},
                 [self._set_session_cookie(token, SESSION_TTL)],
             )
 
