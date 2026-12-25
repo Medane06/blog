@@ -1157,6 +1157,59 @@ body::after {
   .filter-btn { border-radius: 999px; }
   .intro { border-radius: 22px; padding: 20px 18px; }
 }
+
+/* ============================================================
+   🎄 圣诞节限定主题（每年 12 月 20 日 ~ 30 日自动开启，其余时间自动关闭）
+   ============================================================ */
+:root[data-season="christmas"] {
+  --bg: #15191c;
+  --panel: #1d2428;
+  --panel-2: #263035;
+  --text: #f6f4f0;
+  --text-dim: #aeb8b4;
+  --accent: #eb635a;
+  --accent-2: #52c48c;
+  --border: #344146;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"])[data-season="christmas"] {
+    --bg: #f6f8fa;
+    --panel: #ffffff;
+    --panel-2: #edf2f5;
+    --text: #222a2e;
+    --text-dim: #667378;
+    --accent: #c93f38;
+    --accent-2: #268759;
+    --border: #d9e2e6;
+  }
+}
+:root[data-theme="light"][data-season="christmas"] {
+  --bg: #f6f8fa;
+  --panel: #ffffff;
+  --panel-2: #edf2f5;
+  --text: #222a2e;
+  --text-dim: #667378;
+  --accent: #c93f38;
+  --accent-2: #268759;
+  --border: #d9e2e6;
+}
+:root[data-season="christmas"] body {
+  background-image:
+    radial-gradient(860px 520px at 88% -8%, rgba(235, 99, 90, .20), transparent 62%),
+    radial-gradient(760px 500px at -8% 30%, rgba(82, 196, 140, .18), transparent 60%),
+    radial-gradient(660px 460px at 54% 92%, rgba(245, 196, 81, .14), transparent 64%);
+}
+:root[data-season="christmas"] .head-title::after {
+  content: ' 🎄';
+  font-size: .72em;
+  vertical-align: middle;
+}
+:root[data-season="christmas"] .head::after {
+  background: linear-gradient(90deg, var(--accent), #f5c451, var(--accent-2));
+}
+:root[data-season="christmas"] .btn-launch {
+  background: linear-gradient(135deg, var(--accent), #e38f4f 52%, var(--accent-2));
+}
 </style>
 <script>
 /* 主题初始化：赶在首帧渲染前套用上次手动选择的主题，避免刷新时闪一下 */
@@ -9433,6 +9486,13 @@ window.LabSecurity = LabSecurity;
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.8',
+    date: '2026-12-25 19:45',
+    notes: [
+      '新增「🎄 圣诞节限定主题」：每年 12 月 25 日前后 5 天（12 月 20 日至 12 月 30 日）自动开启，其余时间自动关闭；包含圣诞浆果红 / 松叶绿 / 暖金液态玻璃配色、标题圣诞树角标与轻柔飘雪粒子效果（深浅双主题及减少动态效果偏好均自适应）',
+    ],
+  },
+  {
     version: 'v2.7',
     date: '2026-12-25 19:15',
     notes: [
@@ -11326,32 +11386,63 @@ function bindCardTilt() {
   });
 }
 
+/* 圣诞节限定主题：每年 12 月 25 日前后 5 天（12/20 ~ 12/30）自动开启，其余时间自动关闭 */
+function isChristmasSeason(now) {
+  var d = now || new Date();
+  return d.getMonth() === 11 && d.getDate() >= 20 && d.getDate() <= 30;
+}
+function syncSeasonTheme() {
+  if (isChristmasSeason()) {
+    document.documentElement.dataset.season = 'christmas';
+  } else {
+    delete document.documentElement.dataset.season;
+  }
+}
+syncSeasonTheme();
+setInterval(syncSeasonTheme, 60000);
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden) syncSeasonTheme();
+});
+
 (function initAmbientDust() {
   var cv = document.getElementById('ambientDust');
   if (!cv || reducedMotion.matches) return;
   var ctx = cv.getContext('2d');
-  var W = 0, H = 0, pts = [];
+  var W = 0, H = 0, pts = [], tickN = 0;
   function resize() { W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
   window.addEventListener('resize', resize);
   resize();
-  for (var i = 0; i < 26; i++) {
+  for (var i = 0; i < 36; i++) {
     pts.push({
       x: Math.random() * W, y: Math.random() * H,
-      vx: (Math.random() - 0.5) * 0.22, vy: -0.12 - Math.random() * 0.25,
-      r: 0.8 + Math.random() * 1.5, a: 0.15 + Math.random() * 0.35
+      vx: (Math.random() - 0.5) * 0.25, vy: 0.35 + Math.random() * 0.65,
+      r: 1.0 + Math.random() * 2.2, a: 0.18 + Math.random() * 0.42,
+      ph: Math.random() * Math.PI * 2
     });
   }
   (function loop() {
     requestAnimationFrame(loop);
     if (document.hidden || reducedMotion.matches) return;
+    var xmas = document.documentElement.dataset.season === 'christmas';
+    var isLight = document.documentElement.dataset.theme === 'light' ||
+      (document.documentElement.dataset.theme !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
+    tickN += 0.02;
     ctx.clearRect(0, 0, W, H);
     for (var i = 0; i < pts.length; i++) {
       var p = pts[i];
-      p.x += p.vx; p.y += p.vy;
-      if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
+      if (xmas) {
+        p.x += Math.sin(tickN + p.ph) * 0.32 + p.vx * 0.5;
+        p.y += p.vy;
+        if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; }
+        ctx.fillStyle = isLight ? 'rgba(130, 165, 195, ' + (p.a * 0.85) + ')' : 'rgba(255, 250, 248, ' + p.a + ')';
+      } else {
+        if (i >= 26) continue;
+        p.x += p.vx; p.y -= p.vy * 0.42;
+        if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
+        ctx.fillStyle = 'rgba(240, 140, 126, ' + (p.a * 0.75) + ')';
+      }
       if (p.x < -10) p.x = W + 10; else if (p.x > W + 10) p.x = -10;
-      ctx.fillStyle = 'rgba(230, 168, 76, ' + p.a + ')';
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, xmas ? p.r : Math.min(p.r, 2.2), 0, Math.PI * 2); ctx.fill();
     }
   })();
 })();
