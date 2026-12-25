@@ -1,7 +1,8 @@
 # 项目约定（AGENTS.md）
 
 ## 这是什么
-单文件静态博客：整个网站只有一个 `index.html`（HTML/CSS/JS 全部内联），直接部署到 GitHub Pages（仓库根目录、`main` 分支）。
+单文件静态博客：整个网站只有一个 `index.html`（HTML/CSS/JS 全部内联，另配 `server.py`），
+代码仓库托管在 GitHub（`main` 分支），**实际部署在 altare 服务器上**（服务器路径 `/var/www/blog`，由服务器拉取仓库运行，不再是纯 GitHub Pages 静态站）。
 - 不用构建工具，不用任何外链资源（无 CDN、无外链字体/图片，图标用内联 SVG 或 emoji）。
 - 代码里有中文注释，保持这个风格。
 
@@ -58,6 +59,14 @@
    例如 `2026-11-29 14:35`），方便知道每个版本具体什么时候上的。
 2. 更新完成后，**主动问用户：是否推送到 GitHub 新版本**（commit + push +
    打新 tag + 建 Release）；用户同意才执行，不同意就先留在本地。
+3. **推送完新版本后必须提醒用户**：到 altare 服务器上 pull 一下仓库才能生效，
+   并输出下面这条命令让用户直接复制到服务器执行：
+   ```
+   git -C /var/www/blog pull && pkill -f "python3 /var/www/blog/server.py"
+   ```
+   （服务器是 proot 容器、没有 systemd；`server.py` 由 `/usr/local/bin/blog-auth-daemon`
+   守护脚本托管——登录 shell 的 `~/.bashrc` 会自动拉起它，杀掉 `server.py` 后 3 秒内自动重启，
+   所以这条命令同时完成拉取代码 + 重启后端。）
 
 ## 以后我发新项目给你时，你要做
 1. 把它整理成"注册表一项 + template 一块"，直接写进 `index.html`（用追加方式，不改动其他代码）。
@@ -67,4 +76,4 @@
 2. 检查该项目代码在 sandbox iframe 里会不会踩坑（localStorage、alert、window.top、剪贴板、外链资源等），有问题告诉我并给出修改建议。
 3. 按上面「更新日志规则」：把改动记进 `CHANGELOG`，然后**询问是否推送到 GitHub 新版本**。
 4. 除非我明确要求，**不要重写整个文件**。
-5. 回复中简要说明：加了什么、沙箱检查结果、日志记录情况、是否已推送。
+5. 回复中简要说明：加了什么、沙箱检查结果、日志记录情况、是否已推送（推送了要附上服务器更新命令 `git -C /var/www/blog pull && pkill -f "python3 /var/www/blog/server.py"`）。
