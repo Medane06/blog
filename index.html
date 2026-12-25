@@ -5009,6 +5009,9 @@ $("btnSellAll").addEventListener("click", function(){
       <button class="preset-btn" data-pre="synthwave">Synthwave</button>
       <button class="preset-btn" data-pre="bossa">Bossa</button>
       <button class="preset-btn" data-pre="canon">卡农</button>
+      <button class="preset-btn" data-pre="dancecap1">米塔·饼干</button>
+      <button class="preset-btn" data-pre="dancecap2">米塔·气泡酒</button>
+      <button class="preset-btn" data-pre="dancecap3">米塔·气球</button>
       <button class="preset-btn" data-pre="clear">清空</button>
     </div>
   </div>
@@ -5115,6 +5118,43 @@ $("btnSellAll").addEventListener("click", function(){
       ],
       synthNotes: [F.D3,0,0,0, F.A3,0,0,0, F.B3,0,0,0, F.Fs3,0,0,0],
       pianoNotes: [F.Fs5,F.D5,F.A4,F.D5, F.E5,F.Cs5,F.A4,F.Cs5, F.D5,F.B4,F.Fs4,F.B4, F.Cs5,F.A4,F.Fs4,F.A4]
+    },
+    // 《米塔 MiSide》帽子米塔跳舞机小游戏三首电子舞曲（饼干 / 气泡酒 / 气球，对应 DanceCap 1~3）WebAudio 16步进改编版
+    dancecap1: {
+      bpm: 122,
+      grid: [
+        [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+        [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+        [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,1],
+        [1,0,1,0, 0,0,1,0, 1,0,1,0, 0,1,0,1],
+        [1,0,0,1, 0,0,1,0, 1,0,0,1, 0,0,1,0]
+      ],
+      synthNotes: [F.C4,0,F.G4,0, 0,0,F.E4,0, F.A3,0,F.E4,0, 0,F.G4,0,F.E4],
+      pianoNotes: [[F.C4,F.E4,F.G4],0,0,[F.E4,F.G4,F.B4], 0,0,[F.A3,F.C4,F.E4],0, [F.F4,F.A4,F.C5],0,0,[F.G4,F.B4,F.D5], 0,0,[F.C5,F.E5,F.G5],0]
+    },
+    dancecap2: {
+      bpm: 126,
+      grid: [
+        [1,0,0,0, 1,0,0,1, 0,0,1,0, 1,0,0,0],
+        [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0],
+        [1,0,1,1, 0,0,1,1, 1,0,1,1, 0,0,1,1],
+        [1,1,0,1, 1,0,1,0, 1,1,0,1, 1,0,1,0],
+        [1,0,0,0, 1,0,1,0, 0,0,1,0, 1,0,0,1]
+      ],
+      synthNotes: [F.A3,F.E4,0,F.A4, F.G4,0,F.E4,0, F.F3,F.C4,0,F.F4, F.G4,0,F.D4,0],
+      pianoNotes: [[F.A4,F.C5,F.E5],0,0,0, [F.G4,F.B4,F.D5],0,F.E5,0, 0,0,[F.F4,F.A4,F.C5],0, [F.G4,F.B4,F.D5],0,0,F.B4]
+    },
+    dancecap3: {
+      bpm: 130,
+      grid: [
+        [1,0,0,1, 1,0,0,0, 1,0,0,1, 1,0,1,0],
+        [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,1],
+        [1,1,1,0, 1,1,1,0, 1,1,1,0, 1,1,1,1],
+        [1,0,1,1, 0,1,1,0, 1,0,1,1, 0,1,0,1],
+        [1,0,1,0, 1,0,0,1, 1,0,1,0, 1,0,1,0]
+      ],
+      synthNotes: [F.D4,0,F.A4,F.F4, 0,F.G4,F.A4,0, F.Bb3,0,F.F4,F.D4, 0,F.E4,0,F.Cs4],
+      pianoNotes: [[F.D4,F.F4,F.A4],0,F.D5,0, [F.C4,F.E4,F.G4],0,0,F.C5, [F.Bb3,F.D4,F.F4],0,F.Bb4,0, [F.A3,F.Cs4,F.E4],0,F.A4,0]
     },
     clear: {
       grid: [
@@ -9203,6 +9243,13 @@ window.LabSecurity = LabSecurity;
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.6.1',
+    date: '2026-12-25 19:00',
+    notes: [
+      '「🎹 像素风 WebAudio 步进鼓机」新增《米塔 MiSide》跳舞机三首电子舞曲（米塔·饼干 / 米塔·气泡酒 / 米塔·气球，对应 DanceCap 1~3 的 16 步进 WebAudio 合成器与钢琴编排）',
+    ],
+  },
+  {
     version: 'v2.6',
     date: '2026-12-25 18:50',
     notes: [
@@ -9742,8 +9789,8 @@ const PROJECTS = [
     emoji: '🎹',
     cover: 'linear-gradient(135deg, #271507 0%, #d97706 55%, #f59e0b 100%)',
     summary: '零外部音频文件的 16 步进电子鼓机与实时示波器，纯浏览器振荡器合成。',
-    description: '完全基于 WebAudio API 实时合成 Kick、Snare、Hi-Hat、Synth 与 Piano 五轨音色，支持 16 步进矩阵编排、单轨静音、BPM 调节与 House / Trap / 8-bit / Lo-Fi / Synthwave / Bossa / 卡农变奏 7 首预设曲目。',
-    howToPlay: '点击格子点亮节拍（支持即时试听），或直接切换右上角 7 首预设曲目，按「▶ 播放」即可开始演奏并查看实时波形。',
+    description: '完全基于 WebAudio API 实时合成 Kick、Snare、Hi-Hat、Synth 与 Piano 五轨音色，支持 16 步进矩阵编排、单轨静音、BPM 调节与 House / Trap / 8-bit / Lo-Fi / Synthwave / Bossa / 卡农变奏及《米塔》饼干、气泡酒、气球共 10 首预设曲目。',
+    howToPlay: '点击格子点亮节拍（支持即时试听），或直接切换右上角 10 首预设曲目，按「▶ 播放」即可开始演奏并查看实时波形。',
     tags: ['音乐','WebAudio','合成器'],
     date: '2026-12-18',
   },
