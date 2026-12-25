@@ -755,6 +755,28 @@ body {
   box-shadow: 0 0 12px rgba(16,185,129,0.15);
 }
 
+/* ---------- 全站排行榜（极客脑力 · brain-lab，数据来自后端 /api/leaderboard/brain-lab） ---------- */
+.rank-strip { margin: 18px 0 6px; }
+@media (max-width: 780px) { .rank-strip { margin: 12px 0 4px; } }
+.rank-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.rank-row {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 70%, transparent); color: var(--text);
+}
+.rank-row.me {
+  border-color: rgba(56,189,248,.55); background: rgba(56,189,248,.12);
+  box-shadow: 0 0 12px rgba(56,189,248,.16);
+}
+.rank-medal { font-size: 13px; }
+.rank-no { font-size: 11px; color: var(--text-dim); font-weight: 700; }
+.rank-name { font-weight: 650; }
+.rank-score { color: var(--accent); font-weight: 800; font-variant-numeric: tabular-nums; }
+.rank-score em { font-style: normal; font-size: 10px; color: var(--text-dim); font-weight: 400; margin-left: 1px; }
+.rank-me { margin-left: 8px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-dim); }
+.rank-empty { font-size: 12px; color: var(--text-dim); line-height: 1.6; }
+
 /* ---------- 全局命令面板 (Ctrl+K / /) ---------- */
 .cmd-overlay {
   position: fixed; inset: 0; z-index: 9999; display: none; align-items: flex-start; justify-content: center;
@@ -4501,6 +4523,23 @@ $("btnSellAll").addEventListener("click", function(){
   .pb-list { font-size: 13px; display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
   .pb-item { display: flex; justify-content: space-between; padding: 8px 10px; background: var(--panel2); border-radius: 8px; }
   .pb-item strong { color: var(--accent); }
+  /* 全站排行榜面板 */
+  .lb-panel { width: 100%; max-width: 560px; display: flex; flex-direction: column; }
+  .lb-note { font-size: 12px; color: var(--muted); line-height: 1.6; margin-bottom: 12px; }
+  .lb-list { display: flex; flex-direction: column; gap: 6px; }
+  .lb-row {
+    display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center;
+    padding: 7px 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: 9px;
+    font-size: 13px;
+  }
+  .lb-row.me { border-color: rgba(56,189,248,.55); background: rgba(56,189,248,.10); }
+  .lb-medal { font-size: 15px; }
+  .lb-no { color: var(--muted); font-weight: 700; }
+  .lb-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lb-name.guest { color: var(--muted); font-weight: 400; }
+  .lb-score { color: var(--accent); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .lb-empty { font-size: 13px; color: var(--muted); text-align: left; line-height: 1.7; }
+  .lb-hint { margin-top: 10px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -4527,6 +4566,14 @@ $("btnSellAll").addEventListener("click", function(){
         <div class="pb-item"><span>🔢 5×5 方格</span><strong id="pbSchulte">-- s</strong></div>
         <div class="pb-item"><span>🧩 序列记忆</span><strong id="pbSimon">-- 关</strong></div>
         <div class="pb-item"><span>🎯 Aim 30s</span><strong id="pbAim">-- 次</strong></div>
+      </div>
+      <!-- 📈 全站排行榜：注册账号以 @用户名 上榜；未登录游客以「游客某某某」昵称上榜 -->
+      <div class="lb-panel" style="margin-top:14px;">
+        <h3 style="font-size:15px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;">📈 全站排行榜 <span id="lbMeScore" style="font-size:12px;color:var(--muted);font-weight:400;"></span></h3>
+        <div class="lb-note">四科最佳成绩折算成 0~100 的脑力指数，上传后进入全站 TOP 榜。</div>
+        <div class="lb-list" id="lbList"><div class="lb-empty">正在拉取全站排行榜…</div></div>
+        <button class="btn" id="lbSubmit" style="margin-top:12px;">📈 上传本站排行榜</button>
+        <div class="lb-hint" id="lbHint"></div>
       </div>
     </aside>
   </div>
@@ -4737,6 +4784,111 @@ $("btnSellAll").addEventListener("click", function(){
     });
   }
 
+  /* 5. 全站排行榜（数据经主站桥接 window.labFetch 转发后端 /api/leaderboard/brain-lab） */
+  var ADJ = ['风', '云', '雷', '焰', '冰', '星', '月', '光', '夜', '鹰', '狮', '狼', '狐', '豹', '龙'];
+  var LB_GUEST_KEY = 'brain_lab_lb_guest';
+  var lbGuest = null;
+  try { lbGuest = localStorage.getItem(LB_GUEST_KEY); } catch (e) {}
+  // 游客昵称：单字 + 4 位数字（如「风1234」），榜单上完整显示为「游客风1234」；本地保存，重进项目不换
+  if (!lbGuest || !/^[风云雷焰冰星月光夜鹰狮狼狐豹龙]\d{4}$/.test(lbGuest)) {
+    lbGuest = ADJ[Math.floor(Math.random() * ADJ.length)] + String(1000 + Math.floor(Math.random() * 9000));
+    try { localStorage.setItem(LB_GUEST_KEY, lbGuest); } catch (e) {}
+  }
+
+  /* 脑力指数（0-100）：与主站雷达图同一套归一化映射（服务端会按同样公式复核） */
+  function brainIndex() {
+    var sR = pb.react ? Math.max(0, Math.min(1, (450 - pb.react) / 280)) : 0;
+    var sS = pb.schulte ? Math.max(0, Math.min(1, (45 - pb.schulte) / 30)) : 0;
+    var sM = pb.simon ? Math.max(0, Math.min(1, pb.simon / 10)) : 0;
+    var sA = pb.aim ? Math.max(0, Math.min(1, pb.aim / 55)) : 0;
+    return Math.round(sR * 30 + sS * 30 + sM * 25 + sA * 15);
+  }
+
+  function lbNameOf(it) {
+    // 注册账号显示 @用户名；游客显示"游客某某某"（后端存的是去掉"游客"前缀的昵称）
+    return it.username ? '@' + it.username : '游客' + (it.guestName || '某某某');
+  }
+
+  function loadLeaderboard() {
+    var list = document.getElementById('lbList');
+    if (!list) return;
+    list.innerHTML = '<div class="lb-empty">正在拉取全站排行榜…</div>';
+    var hint = document.getElementById('lbHint');
+    if (hint) hint.textContent = '';
+    // window.labFetch 由主站桥接脚本注入（sandboxed iframe 拿不到 Cookie，只能借主站代发）
+    if (typeof window.labFetch !== 'function') {
+      list.innerHTML = '<div class="lb-empty">排行榜加载失败（桥接不可用）。</div>';
+      return;
+    }
+    window.labFetch('/api/leaderboard/brain-lab').then(function (res) {
+      if (!res.ok) {
+        list.innerHTML = '<div class="lb-empty">排行榜加载失败：' + ((res.data && (res.data.error)) || ('HTTP ' + res.status)) + '</div>';
+        return;
+      }
+      var d = res.data || {};
+      var items = d.items || [];
+      var me = d.me || {};
+      // "我的成绩"徽标（游客按 IP 匹配，尽力而为；登录账号按用户名可靠）
+      var meScoreEl = document.getElementById('lbMeScore');
+      if (meScoreEl) meScoreEl.textContent = me.score != null ? ('我的脑力指数 ' + me.score) : '';
+      if (!items.length) {
+        list.innerHTML = '<div class="lb-empty">还没有人上榜。跑一轮四项训练后点「📈 上传本站排行榜」，成为第一个提交脑力指数的人！</div>';
+        if (hint) hint.textContent = brainIndex() > 0 ? '当前你的脑力指数：' + brainIndex() + ' 分' : '完成任意一项训练后即可上传成绩。';
+        return;
+      }
+      var rows = items.map(function (it) {
+        var medal = it.rank === 1 ? '🥇' : it.rank === 2 ? '🥈' : it.rank === 3 ? '🥉' : '<span class="lb-no">' + it.rank + '</span>';
+        var isMe = !!(me.username && it.username && it.username === me.username);
+        return '<div class="lb-row' + (isMe ? ' me' : '') + '">' +
+          '<span class="lb-medal">' + medal + '</span>' +
+          '<span class="lb-name' + (it.username ? '' : ' guest') + '">' + lbNameOf(it) + '</span>' +
+          '<span class="lb-score">' + it.score + '分</span>' +
+        '</div>';
+      }).join('');
+      list.innerHTML = rows;
+      if (hint) {
+        var idx = brainIndex();
+        hint.textContent = idx > 0 ? ('当前你的脑力指数：' + idx + ' 分 · ' + (me.username ? '' : '以昵称「游客' + lbGuest + '」提交')) + '（每 60 秒可重新上传一次）' : '完成任意一项训练后即可上传成绩。';
+      }
+    });
+  }
+
+  function submitLeaderboard() {
+    var idx = brainIndex();
+    if (idx <= 0) {
+      var h1 = document.getElementById('lbHint');
+      if (h1) h1.textContent = '还没有可上传的成绩，先完成任意一项训练。';
+      return;
+    }
+    if (typeof window.labFetch !== 'function') {
+      var h2 = document.getElementById('lbHint');
+      if (h2) h2.textContent = '桥接不可用，无法上传。';
+      return;
+    }
+    var payload = {
+      react: pb.react || null,
+      schulte: pb.schulte || null,
+      simon: pb.simon || null,
+      aim: pb.aim || null,
+      guestName: lbGuest
+    };
+    var btn = document.getElementById('lbSubmit');
+    btn.disabled = true;
+    var old = btn.textContent;
+    btn.textContent = '⏳ 上传中…';
+    window.labFetch('/api/leaderboard/brain-lab', { method: 'POST', body: payload }).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = old;
+      var h = document.getElementById('lbHint');
+      if (res.ok) {
+        if (h) h.textContent = '🎉 上传成功！脑力指数 ' + res.data.score + ' 分，已计入全站排行榜。';
+        loadLeaderboard(); // 立刻刷新列表
+      } else {
+        if (h) h.textContent = '上传失败：' + ((res.data && res.data.error) || ('HTTP ' + res.status)) + '。';
+      }
+    });
+  }
+
   function renderPB() {
     document.getElementById('pbReact').textContent = pb.react ? (pb.react + ' ms') : '-- ms';
     document.getElementById('pbSchulte').textContent = pb.schulte ? (pb.schulte + ' s') : '-- s';
@@ -4776,6 +4928,10 @@ $("btnSellAll").addEventListener("click", function(){
 
   renderPB();
   initMode();
+  // 排行榜：启动时拉一次全站榜单；上传按钮交给 submitLeaderboard()
+  var lbBtn = document.getElementById('lbSubmit');
+  if (lbBtn) lbBtn.addEventListener('click', submitLeaderboard);
+  loadLeaderboard();
 })();
 </script>
 </body>
@@ -8906,6 +9062,16 @@ window.LabSecurity = LabSecurity;
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.5',
+    date: '2026-12-25 21:10',
+    notes: [
+      '「🧠 极客反应与记忆训练台」新增全站排行榜：右侧个人档案下方增加「📈 全站排行榜」面板，四科最佳成绩折算成 0~100 脑力指数，一键上传进入全站 TOP10；注册账号以 @用户名 上榜，未登录游客自动以「游客某某某」随机昵称（如 游客风1234）上榜，昵称本地保存不变',
+      '主页新增横排「🏆 极客脑力排行榜 · 全站」数据条（勋章墙下方），打开主页自动拉取榜单并显示「我的脑力指数」徽标；后端不可用时降级为提示条，不影响主页其他内容',
+      'server.py 新增 GET/POST /api/leaderboard/brain-lab 接口与 leaderboard 数据表：按脑力指数倒序返回 TOP N（附本人成绩 me 段，登录按用户名、游客按 IP 匹配）；提交端做成绩范围校验 + 同 IP 60 秒冷却 / 每小时 30 次限制 + 全站输入安全扫描，参数化 SQL 写入',
+      '主站运行页 API 桥放行名单新增 /api/leaderboard/brain-lab（GET/POST），sandboxed iframe 里的项目代码无需改动即可读写后端',
+    ],
+  },
+  {
     version: 'v2.4.1',
     date: '2026-12-19 09:32',
     notes: [
@@ -9415,8 +9581,8 @@ const PROJECTS = [
     emoji: '🧠',
     cover: 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 55%, #38bdf8 100%)',
     summary: '反应速度、舒尔特方格、序列记忆、Aim 靶场 4 合 1 训练，生成个人能力雷达图。',
-    description: '集成四种经典认知与手速训练：红绿灯毫秒级反应测试、5×5 舒尔特专注力方格、递增序列记忆挑战、30 秒 Aim 靶场点击，自动记录历史最佳成绩并绘制五维能力雷达图。',
-    howToPlay: '顶部切换四种训练模式，成绩自动保存在本地并更新右侧个人能力雷达图。',
+    description: '集成四种经典认知与手速训练：红绿灯毫秒级反应测试、5×5 舒尔特专注力方格、递增序列记忆挑战、30 秒 Aim 靶场点击，自动记录历史最佳成绩并绘制五维能力雷达图；新增「📈 全站排行榜」面板：按四科最佳成绩折算 0~100 脑力指数，一键上传到全站排行榜（注册账号以 @用户名 上榜，未登录游客自动以「游客某某某」昵称上榜）。',
+    howToPlay: '顶部切换四种训练模式，成绩自动保存在本地并更新右侧个人能力雷达图；右侧排行榜面板可拉取全站「极客脑力排行榜」并一键上传自己的脑力指数（未登录账号以随机生成的游客昵称上榜）。',
     tags: ['反应力','记忆','小游戏'],
     date: '2026-12-18',
   },
@@ -9768,6 +9934,8 @@ function renderHome() {
   bindCardTilt();
   // 顶栏重建后恢复「🛠 管理」入口的显示状态（管理员登录时才显示）
   if (typeof window.__labSyncAuthUI === 'function') window.__labSyncAuthUI();
+  // 全站排行榜（极客脑力）：拉取后端数据并渲染到横排排行榜条
+  loadHomeLeaderboard();
 }
 
 /* ===== 项目分类筛选 + FLIP 网格重排动画 =====
@@ -10628,7 +10796,53 @@ function labExtraHTML() {
     '<div class="lab-strip"><div class="lab-strip-title">🏆 实验室勋章墙（悬停看条件）</div><div class="lab-badges">' +
       badgeHtml +
     '</div></div>' +
-  '</div>';
+  '</div>' +
+  // 全站排行榜（极客反应与记忆训练台）：整条横排，数据来自后端 /api/leaderboard/brain-lab
+  '<div class="rank-strip home-enter"><div class="lab-strip">' +
+    '<div class="lab-strip-title">🏆 极客脑力排行榜 · 全站 <span id="lbMe" class="rank-me" hidden></span></div>' +
+    '<div class="rank-list" id="lbList"><span class="rank-empty">正在加载…</span></div>' +
+  '</div></div>';
+}
+
+/* 主页排行榜拉取：同源 fetch 带登录 Cookie；未登录游客按 IP 尽力匹配"我的成绩"。
+   名字展示规则：注册账号显示 @用户名；游客显示"游客某某某"（项目内随机生成并本地保存）。 */
+function loadHomeLeaderboard() {
+  var list = document.getElementById('lbList');
+  if (!list) return;
+  fetch('/api/leaderboard/brain-lab')
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var meEl = document.getElementById('lbMe');
+      if (!d || !d.ok) {
+        list.innerHTML = '<span class="rank-empty">后端服务未连接，排行榜暂不可用（先启动 server.py 再刷新）</span>';
+        return;
+      }
+      var items = d.items || [];
+      var me = d.me || {};
+      if (meEl) {
+        if (me.score != null) {
+          meEl.hidden = false;
+          meEl.textContent = '我的脑力指数 ' + me.score;
+        }
+      }
+      if (!items.length) {
+        list.innerHTML = '<span class="rank-empty">还没有人上榜。去 🧠 极客反应与记忆训练台 跑一轮，成为第一个提交脑力指数的人！</span>';
+        return;
+      }
+      list.innerHTML = items.map(function (it) {
+        var medal = ['🥇', '🥈', '🥉'][it.rank - 1] || '<span class="rank-no">' + it.rank + '</span>';
+        var name = it.username ? '@' + it.username : ('游客' + (it.guestName || '某某某'));
+        // 本人高亮：仅登录账号可靠（游客按 IP 匹配不可靠，不标）
+        var isMe = !!(me.username && it.username && it.username === me.username);
+        return '<div class="rank-row' + (isMe ? ' me' : '') + '">' + medal +
+          '<span class="rank-name">' + name + '</span>' +
+          '<span class="rank-score">' + it.score + '<em>分</em></span>' +
+        '</div>';
+      }).join('');
+    })
+    .catch(function () {
+      list.innerHTML = '<span class="rank-empty">排行榜加载失败，稍后再来试试</span>';
+    });
 }
 
 /* ===== 全局命令面板 (Ctrl+K / /) ===== */
@@ -10834,10 +11048,10 @@ window.addEventListener('message', function (e) {
 
 /* 【聊天室桥接】运行页 iframe 的后端 API 桥：
    sandboxed iframe（无 allow-same-origin）拿不到主站的登录 Cookie，所以项目里
-   window.labFetch() 发来的请求由主站带着 Cookie 同源代发（仅放行 /api/me 与
-   /api/chat/* 的 GET/POST），再把结果经 postMessage 回传；
-   binary:true 时返回 base64（读取群聊图片）；labDownload 直接触发浏览器下载附件；
-   lab:"auth" 消息则让主站打开登录弹窗（运行页没有顶栏登录按钮）。 */
+   window.labFetch() 发来的请求由主站带着 Cookie 同源代发（仅放行 /api/me、
+   /api/chat/* 与 /api/leaderboard/brain-lab 的 GET/POST），再把结果经 postMessage
+   回传；binary:true 时返回 base64（读取群聊图片）；labDownload 直接触发浏览器
+   下载附件；lab:"auth" 消息则让主站打开登录弹窗（运行页没有顶栏登录按钮）。 */
 window.addEventListener('message', function (e) {
   if (!e.data || (e.data.lab !== 'api' && e.data.lab !== 'auth' && e.data.lab !== 'download')) return;
   const frame = view.querySelector('.play-frame');
@@ -10848,7 +11062,9 @@ window.addEventListener('message', function (e) {
     return;
   }
   const path = String(e.data.path || '');
-  const allowed = path === '/api/me' || /^\/api\/chat\/[a-z0-9_\/]+(\?[^\s]*)?$/.test(path);
+  const allowed = path === '/api/me'
+    || path === '/api/leaderboard/brain-lab'
+    || /^\/api\/chat\/[a-z0-9_\/]+(\?[^\s]*)?$/.test(path);
   if (!allowed) {
     if (e.data.lab === 'api') {
       try { frame.contentWindow.postMessage({ lab: 'api-res', id: e.data.id, ok: false, status: 400, data: { error: '不允许的接口' } }, '*'); } catch (err) { /* 忽略 */ }

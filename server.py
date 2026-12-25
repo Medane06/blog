@@ -74,6 +74,14 @@ ADMIN_FEEDBACK_PAGE_MAX = 100
 # 未设置时默认把最早注册的账号（users.id 最小）当作管理员（站长自己的号）。
 ADMIN_USERS = {u.strip() for u in os.environ.get("AUTH_ADMIN_USERS", "").split(",") if u.strip()}
 
+# ===== 极客大脑排行榜（/api/leaderboard/brain-lab）参数 =====
+LEADERBOARD_TOP_N = 10                # GET 返回前 N 名
+LEADERBOARD_SCORE_MIN = 80            # 反应成绩下限（毫秒），防 0 / 负数乱填
+LEADERBOARD_SCORE_MAX = 5000          # 反应成绩上限（毫秒）
+LEADERBOARD_COOLDOWN_SECONDS = 60     # 同一 IP 两次提交最短间隔
+LEADERBOARD_MAX_PER_HOUR = 30         # 同一 IP 每小时最多提交次数
+LEADERBOARD_GUEST_NAME_MAX = 12       # 游客名最大长度（前端拼接后校验）
+
 # 注册用户名白名单：中英文、数字、下划线、点、短横线、间隔号（防止奇怪字符进入账号体系）
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_\-一-龥.·]{2,24}$")
 
@@ -189,6 +197,28 @@ def feedback_attempt_allowed(ip: str):
         if len(_feedback_log) > 10000:
             for k in [k for k, v in _feedback_log.items() if not v or now - v[-1] > 3600]:
                 del _feedback_log[k]
+        return True, ""
+
+
+# 排行榜提交频率限制（内存记录，服务重启后重置）
+_leaderboard_lock = threading.Lock()
+_leaderboard_log = {}  # ip -> [时间戳]
+
+
+def leaderboard_attempt_allowed(ip: str, now: int):
+    """检查排行榜提交频率。返回 (是否允许, 错误提示)。"""
+    with _leaderboard_lock:
+        arr = [t for t in _leaderboard_log.get(ip, []) if now - t < 3600]
+        if arr and now - arr[-1] < LEADERBOARD_COOLDOWN_SECONDS:
+            wait = int(LEADERBOARD_COOLDOWN_SECONDS - (now - arr[-1])) + 1
+            return False, f"提交太频繁，请 {wait} 秒后再试"
+        if len(arr) >= LEADERBOARD_MAX_PER_HOUR:
+            return False, "提交过于频繁，请稍后再试"
+        arr.append(now)
+        _leaderboard_log[ip] = arr
+        if len(_leaderboard_log) > 10000:
+            for k in [k for k, v in _leaderboard_log.items() if not v or now - v[-1] > 3600]:
+                del _leaderboard_log[k]
         return True, ""
 
 
@@ -390,6 +420,20 @@ def init_db():
             ("handled_at", "INTEGER NOT NULL DEFAULT 0"),
         ])
         conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback (created_at)")
+        # ===== 极客大脑（brain-lab）全站排行榜 =====
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS leaderboard (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL DEFAULT '',
+                guest_name TEXT NOT NULL DEFAULT '',
+                score INTEGER NOT NULL,
+                ip TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_leaderboard_score ON leaderboard (score, id)")
         conn.commit()
 
 
@@ -1602,6 +1646,99 @@ class AuthHandler(BaseHTTPRequestHandler):
             conn.commit()
         return self._send_json(200, {"ok": True, "id": fid})
 
+    # ========== 极客大脑排行榜（/api/leaderboard/brain-lab） ==========
+    def _handle_leaderboard_get(self, parsed):
+        """排行榜 GET：返回脑力指数 Top N；已登录用户带 me 段（方便前端标出本人排名）。
+
+        脑力指数 = 反应(450-反应ms)/280*30 + 专注(45-秒)/30*30 + 记忆关数/10*25 + 命中数/55*15，
+        满分 100；未填项目按 0 分计（前端雷达图同一套映射，数值可直接对比）。
+        """
+        qs = parse_qs(parsed.query)
+        raw_top = (qs.get("top") or [""])[0].strip()
+        top = int(raw_top) if raw_top.isdigit() else LEADERBOARD_TOP_N
+        top = max(1, min(top, 50))
+        with sqlite3.connect(DB_PATH) as conn:
+            rows = conn.execute(
+                "SELECT id, username, guest_name, score FROM leaderboard "
+                "ORDER BY score DESC, id ASC LIMIT ?", (top,)
+            ).fetchall()
+        items = [
+            {"rank": i + 1, "username": r[1] or "", "guestName": r[2] or "", "score": r[3]}
+            for i, r in enumerate(rows)
+        ]
+        # 本人成绩：登录用户按用户名找；游客按客户端 IP 找（IP 相同不保证是同一人，仅尽力而为）
+        me = {}
+        username = self._current_user()
+        ip = self._client_ip()
+        with sqlite3.connect(DB_PATH) as conn:
+            if username:
+                row = conn.execute(
+                    "SELECT MIN(score) FROM leaderboard WHERE username = ?", (username,)
+                ).fetchone()
+                if row and row[0] is not None:
+                    me = {"username": username, "score": row[0]}
+            else:
+                row = conn.execute(
+                    "SELECT MIN(score) FROM leaderboard WHERE ip = ?", (ip,)
+                ).fetchone()
+                if row and row[0] is not None:
+                    me = {"score": row[0]}
+        return self._send_json(200, {"ok": True, "items": items, "me": me})
+
+    def _handle_leaderboard_post(self):
+        """排行榜 POST：上报个人四科最佳成绩 {react, schulte, simon, aim}，
+        按服务端映射算出脑力指数（0-100）插入。游客可提交，名字以 guestName 保存。
+
+        防刷：成绩范围校验 + 同一 IP 冷却 / 每小时次数限制（内存记录，重启后重置）。"""
+        data = self._read_json(max_len=2048)
+        if not isinstance(data, dict):
+            return self._send_json(400, {"error": "请求格式错误"})
+        # 四科成绩逐一校验范围（允许缺省 / null 表示没玩过）
+        def norm(key, lo, hi):
+            v = data.get(key)
+            if v is None:
+                return None
+            try:
+                v = int(round(float(v)))
+            except (TypeError, ValueError):
+                return None
+            return max(lo, min(hi, v))
+        react = norm("react", LEADERBOARD_SCORE_MIN, LEADERBOARD_SCORE_MAX)      # 毫秒，越小越好
+        schulte = norm("schulte", 2, 999)                                          # 秒，越小越好
+        simon = norm("simon", 1, 999)                                              # 关数，越大越好
+        aim = norm("aim", 1, 999)                                                  # 命中次数，越大越好
+        if react is None and schulte is None and simon is None and aim is None:
+            return self._send_json(400, {"error": "请至少提交一项有效成绩"})
+        # 脑力指数（与前端雷达图同一套归一化映射，满分 100）
+        s_react = (450 - react) / 280 if react is not None else 0
+        s_sch = (45 - schulte) / 30 if schulte is not None else 0
+        s_sim = simon / 10 if simon is not None else 0
+        s_aim = aim / 55 if aim is not None else 0
+        score = int(round(
+            min(1, max(0, s_react)) * 30 + min(1, max(0, s_sch)) * 30
+            + min(1, max(0, s_sim)) * 25 + min(1, max(0, s_aim)) * 15
+        ))
+        guest_name = str(data.get("guestName") or "").strip()
+        if len(guest_name) > LEADERBOARD_GUEST_NAME_MAX:
+            guest_name = guest_name[:LEADERBOARD_GUEST_NAME_MAX]
+        # 全站输入安全扫描（guestName 是用户输入）
+        check_input_safe(guest_name, "游客名")
+        ip = self._client_ip()
+        now = int(time.time())
+        # IP 级防刷（与反馈接口同样的内存冷却 / 限频策略）
+        allowed, err = leaderboard_attempt_allowed(ip, now)
+        if not allowed:
+            return self._send_json(429, {"error": err})
+        username = self._current_user()
+        with DB_LOCK, sqlite3.connect(DB_PATH) as conn:
+            conn.execute(
+                "INSERT INTO leaderboard (username, guest_name, score, ip, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (username, guest_name, score, ip, now),
+            )
+            conn.commit()
+        return self._send_json(200, {"ok": True, "score": score})
+
     def do_GET(self):
         try:
             return self._do_get()
@@ -1615,6 +1752,8 @@ class AuthHandler(BaseHTTPRequestHandler):
         self._check_query_safe(parsed)
         if parsed.path == "/api/admin/feedback":
             return self._handle_feedback_admin_get(parsed)
+        if parsed.path == "/api/leaderboard/brain-lab":
+            return self._handle_leaderboard_get(parsed)
         if parsed.path == "/api/me":
             token = self._get_session_token()
             if not token:
@@ -1648,6 +1787,8 @@ class AuthHandler(BaseHTTPRequestHandler):
             return self._send_json(400, {"error": "非法请求路径"})
         if parsed.path == "/api/admin/feedback":
             return self._handle_feedback_admin_post()
+        if parsed.path == "/api/leaderboard/brain-lab":
+            return self._handle_leaderboard_post()
         if parsed.path == "/api/feedback":
             return self._handle_feedback()
         if parsed.path == "/api/logout":
