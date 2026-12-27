@@ -1829,7 +1829,7 @@ body::after {
   <!-- 顶栏：标题 + 控制 -->
   <div class="glass card topbar">
     <h1>股票模拟器</h1>
-    <span class="muted" style="font-size:12px">手动模式：点「前进一根」推进行情，或「前进十根K线」快进</span>
+    <span class="muted" style="font-size:12px">手动模式：点「前进一根」或按空格推进行情，「前进十根K线」快进</span>
     <div class="spacer"></div>
     <div class="ctl">
       <button id="btnReset">重新开始</button>
@@ -1842,15 +1842,6 @@ body::after {
     <div class="glass stat"><div class="lbl">持仓市值</div><div class="val" id="statMv">-</div></div>
     <div class="glass stat"><div class="lbl">总资产</div><div class="val" id="statTotal">-</div></div>
     <div class="glass stat"><div class="lbl">总盈亏</div><div class="val" id="statPnl">-</div></div>
-  </div>
-
-  <!-- 手动行情控制：取消自动前进，点「前进一根」推进一个 tick，「⏩ 前进十根K线」一次快进 50 tick；随时可交易 -->
-  <div class="glass card nextbar">
-    <button id="btnNext">▶ 前进一根</button>
-    <button id="btnNext10" title="一次快进 10 根 K 线（每根 5 tick，共 50 tick），事件与新闻同步发生">⏩ 前进十根K线</button>
-    <span class="muted next-tick tabnums" id="nextTick">第 0 tick</span>
-    <div class="spacer"></div>
-    <span class="muted" style="font-size:12px">行情不会自动推进：看完走势与新闻，点按钮进一格或快进十根 K 线；买卖随时可做</span>
   </div>
 
   <div class="grid">
@@ -1889,11 +1880,20 @@ body::after {
         </div>
       </div>
 
+      <!-- 手动行情控制：紧挨交易/持仓（加仓）区，点「前进一根」或按空格推进一个 tick，「⏩ 前进十根K线」一次快进 50 tick -->
+      <div class="glass card nextbar">
+        <button id="btnNext">▶ 前进一根</button>
+        <button id="btnNext10" title="一次快进 10 根 K 线（每根 5 tick，共 50 tick），事件与新闻同步发生">⏩ 前进十根K线</button>
+        <span class="muted next-tick tabnums" id="nextTick">第 0 tick</span>
+        <div class="spacer"></div>
+        <span class="muted" style="font-size:12px">行情不会自动推进：点按钮 / 按空格进一格，或快进十根 K 线；买卖随时可做</span>
+      </div>
+
       <div class="glass card">
         <div class="pos-head">
           <h2>持仓</h2>
           <div class="spacer"></div>
-          <button id="btnAddAll" class="mini add" title="把当前现金平分给全部持仓股，各自买入尽可能多的整股">⊕ 全部加仓</button>
+          <button id="btnAddAll" class="mini add" title="用当前全部现金直接买入左侧选中的股票（不要求已持有）">⊕ 全部加仓</button>
           <button id="btnSellAll" class="mini sell" title="清掉全部持仓，一键回笼现金">⚡ 一键卖出</button>
         </div>
         <div class="pos-wrap">
@@ -1904,7 +1904,7 @@ body::after {
             <tbody id="posBody"><tr class="tblhint"><td colspan="7">暂无持仓</td></tr></tbody>
           </table>
         </div>
-        <div class="pos-hint">「加仓」按交易面板的股数买入该股 · 「清仓」卖掉该股全部持仓 · 顶栏「全部加仓」把现金平分给所有持仓股</div>
+        <div class="pos-hint">「加仓」按交易面板的股数买入该股 · 「清仓」卖掉该股全部持仓 · 「全部加仓」用全部现金直接买入当前选中的股票（未持有也可买）</div>
       </div>
     </div>
 
@@ -2383,27 +2383,18 @@ function sellPosition(code){
   if (!pos || pos.shares <= 0) return;
   execSell(code, pos.shares);
 }
-/* 批量「全部加仓」：现金平分给全部持仓股，各自买入尽可能多的整股（max(1, cash/股数/价)）。
-   没有持仓则提示；个别股票现金不够买 1 股就跳过，最后统一汇总结果 */
+/* 批量「全部加仓」：用全部现金直接买入当前选中的股票（不要求已持有），
+   尽可能买整股（最多 1 万股）；现金不足 1 股或未选股票时提示 */
 function addAllPositions(){
-  var pos = state.positions;
-  var codes = [];
-  for (var c in pos){ if (pos.hasOwnProperty(c)) codes.push(c); }
-  if (!codes.length){ toast("暂无持仓，无法全部加仓（先用交易面板买入一些）", "err"); return; }
-  var per = num(state.cash) / codes.length; // 现金平分给每只持仓股
-  var n = 0, total = 0;
-  for (var i = 0; i < codes.length; i++){
-    var code = codes[i], p = priceOf(code);
-    var q = Math.min(10000, Math.floor(per / p)); // 最多 1 万股；现金不够 1 股就跳过
-    if (q < 1) continue;
-    if (execBuy(code, q)){
-      n++; total += q;
-      // 剩余现金再平分给还没处理的股票，保证尽量花满
-      per = num(state.cash) / Math.max(1, codes.length - i - 1);
-    }
+  var code = state.ui.sel;
+  if (!code){ toast("请先在左侧选择要买入的股票", "err"); return; }
+  var p = priceOf(code);
+  var q = Math.min(10000, Math.floor(num(state.cash) / p));
+  if (q < 1){
+    toast("现金不足：买入 " + code + " 1 股需 " + fmtMoney(p) + "，当前现金 " + fmtCash(state.cash), "err");
+    return;
   }
-  if (n > 0) toast("全部加仓完成：" + n + " 只 × 合计 " + total + " 股", "ok");
-  else toast("现金不足：没有股票能加仓 1 股", "err");
+  execBuy(code, q); // execBuy 内部会保存存档并提示成交
 }
 /* 批量「一键卖出」：清掉全部持仓，回笼现金 */
 function sellAllPositions(){
@@ -3108,6 +3099,15 @@ $("btnK").addEventListener("click", function(){
 });
 /* 手动推进：点「前进一根」走一个 tick（价格 + K 线合成 + 事件判定 + 界面刷新） */
 $("btnNext").addEventListener("click", function(){
+  tickOnce();
+});
+/* 空格键 = 前进一根（在输入框里打字时不触发；按住不连发，避免误快进） */
+window.addEventListener("keydown", function(e){
+  if (e.code !== "Space" && e.key !== " ") return;
+  var t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+  e.preventDefault();
+  if (e.repeat) return;
   tickOnce();
 });
 /* 快进十根 K 线：50 个 tick 循环推进，界面刷新一次；事件 / 新闻 / 保存照常随 tick 发生 */
@@ -9485,6 +9485,14 @@ window.LabSecurity = LabSecurity;
    版本号与 git tag / GitHub Release 保持一致。
    ============================================================ */
 const CHANGELOG = [
+  {
+    version: 'v2.8.1',
+    date: '2026-12-27 13:20',
+    notes: [
+      '股票模拟器体验优化：「前进一根 / 前进十根K线」控制条移到交易与持仓（加仓）区附近；新增空格键快捷推进一根（输入框内输入时不触发，按住不连发）',
+      '股票模拟器「全部加仓」改为直接用全部现金买入左侧当前选中的股票（不要求已持有该股票，按整股买满，最多 1 万股）',
+    ],
+  },
   {
     version: 'v2.8',
     date: '2026-12-25 19:45',
