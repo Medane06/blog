@@ -1210,6 +1210,269 @@ body::after {
 :root[data-season="christmas"] .btn-launch {
   background: linear-gradient(135deg, var(--accent), #e38f4f 52%, var(--accent-2));
 }
+
+/* ============================================================
+   Apple-inspired Liquid Glass 外壳：冷色透光控件与清晰内容层
+   ============================================================ */
+:root {
+  --bg: #111820;
+  --panel: #1b2530;
+  --panel-2: #25313e;
+  --text: #f4f7fb;
+  --text-dim: #a7b2c0;
+  --accent: #83b6ff;
+  --accent-2: #c4ced9;
+  --border: rgba(220, 232, 246, .12);
+  --grid-line: transparent;
+  --shadow: 0 16px 36px rgba(12, 24, 38, .24);
+  --glass-bg: rgba(36, 49, 64, .62);
+  --glass-bg-hover: rgba(48, 65, 84, .78);
+  --glass-border: rgba(230, 240, 252, .20);
+  --glass-hi: rgba(255, 255, 255, .24);
+  --glass-shadow: 0 8px 24px rgba(10, 22, 36, .16), inset 0 1px 0 rgba(255, 255, 255, .20);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #eef2f7;
+    --panel: #ffffff;
+    --panel-2: #e5ebf2;
+    --text: #1e2732;
+    --text-dim: #657180;
+    --accent: #0866d8;
+    --accent-2: #748293;
+    --border: rgba(31, 48, 68, .10);
+    --shadow: 0 14px 32px rgba(36, 55, 78, .09);
+    --glass-bg: rgba(255, 255, 255, .58);
+    --glass-bg-hover: rgba(255, 255, 255, .78);
+    --glass-border: rgba(255, 255, 255, .72);
+    --glass-hi: rgba(255, 255, 255, .88);
+    --glass-shadow: 0 8px 24px rgba(33, 53, 78, .10), inset 0 1px 0 rgba(255, 255, 255, .86);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111820; --panel: #1b2530; --panel-2: #25313e;
+  --text: #f4f7fb; --text-dim: #a7b2c0; --accent: #83b6ff; --accent-2: #c4ced9;
+  --border: rgba(220, 232, 246, .12); --shadow: 0 16px 36px rgba(12, 24, 38, .24);
+  --glass-bg: rgba(36, 49, 64, .62); --glass-bg-hover: rgba(48, 65, 84, .78);
+  --glass-border: rgba(230, 240, 252, .20); --glass-hi: rgba(255, 255, 255, .24);
+  --glass-shadow: 0 8px 24px rgba(10, 22, 36, .16), inset 0 1px 0 rgba(255, 255, 255, .20);
+}
+:root[data-theme="light"] {
+  --bg: #eef2f7; --panel: #ffffff; --panel-2: #e5ebf2;
+  --text: #1e2732; --text-dim: #657180; --accent: #0866d8; --accent-2: #748293;
+  --border: rgba(31, 48, 68, .10); --shadow: 0 14px 32px rgba(36, 55, 78, .09);
+  --glass-bg: rgba(255, 255, 255, .58); --glass-bg-hover: rgba(255, 255, 255, .78);
+  --glass-border: rgba(255, 255, 255, .72); --glass-hi: rgba(255, 255, 255, .88);
+  --glass-shadow: 0 8px 24px rgba(33, 53, 78, .10), inset 0 1px 0 rgba(255, 255, 255, .86);
+}
+:root[data-season="christmas"] {
+  --bg: #15191c; --panel: #1d2428; --panel-2: #263035;
+  --text: #f6f4f0; --text-dim: #aeb8b4; --accent: #eb635a; --accent-2: #52c48c;
+  --border: #344146; --glass-bg: rgba(29, 36, 40, .86); --glass-bg-hover: rgba(38, 48, 53, .94);
+}
+:root[data-theme="light"][data-season="christmas"] {
+  --bg: #f6f8fa; --panel: #ffffff; --panel-2: #edf2f5;
+  --text: #222a2e; --text-dim: #667378; --accent: #c93f38; --accent-2: #268759;
+  --border: #d9e2e6; --glass-bg: rgba(250, 252, 253, .86); --glass-bg-hover: rgba(255, 255, 255, .94);
+}
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(900px 600px at 90% -8%, rgba(94, 152, 224, .13), transparent 64%),
+    radial-gradient(760px 520px at -10% 22%, rgba(176, 196, 220, .14), transparent 62%);
+  background-attachment: fixed;
+}
+:root[data-season="christmas"] body {
+  background-image:
+    radial-gradient(860px 520px at 88% -8%, rgba(235, 99, 90, .20), transparent 62%),
+    radial-gradient(760px 500px at -8% 30%, rgba(82, 196, 140, .18), transparent 60%),
+    radial-gradient(660px 460px at 54% 92%, rgba(245, 196, 81, .14), transparent 64%);
+}
+body::after, .card::before { display: none; }
+.view { max-width: 1120px; padding: 40px 24px 72px; }
+.head { padding-bottom: 24px; margin-bottom: 24px; border-bottom-color: var(--border); }
+.head::after { width: 40px; height: 2px; border-radius: 2px; background: var(--accent); }
+.head-title { letter-spacing: -.04em; }
+.head-title strong { color: var(--accent); }
+.head-kicker { color: var(--text-dim); letter-spacing: .12em; }
+.head-actions {
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+}
+.btn, .theme-btn, .head-log, .filter-btn, .ds-go, .fb-act {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--glass-bg) 64%, transparent);
+  border-color: color-mix(in srgb, var(--glass-border) 65%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+.head-actions .head-log, .head-actions .theme-btn { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.head-actions .head-log:hover, .head-actions .theme-btn:hover { background: color-mix(in srgb, var(--text) 8%, transparent); border-color: transparent; }
+.btn:hover, .theme-btn:hover, .head-log:hover, .filter-btn:hover, .ds-go:hover {
+  background: var(--glass-bg-hover);
+  border-color: var(--glass-border);
+}
+.filter-btn { min-height: 40px; padding: 8px 14px; }
+.filter-btn.is-active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 17%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--glass-border));
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+.grid { gap: 16px; }
+.card {
+  border-radius: 18px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.card::after { display: none; }
+.card:hover, .card:focus-visible {
+  transform: translateY(-2px);
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  box-shadow: var(--shadow);
+}
+.card-cover { border-radius: 12px; }
+.card-state::before { background: #8fa783; box-shadow: none; animation: none; }
+.card-tags i { background: var(--panel-2); border-color: transparent; border-radius: 6px; }
+.lab-strip, .ds-banner, .fb-item {
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.ds-banner { border-left: 2px solid var(--accent); }
+.route-pill, .badge-pill, .rank-row { box-shadow: none; }
+.intro, .log-panel, .auth-modal, .cmd-box {
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.intro { padding: 24px; }
+.intro-cover { border-radius: 12px; }
+.btn-launch {
+  border-radius: 12px;
+  background: var(--accent);
+  color: #21180f;
+  box-shadow: none;
+}
+.btn-launch:hover { box-shadow: none; filter: brightness(1.06); }
+:root[data-theme="light"] .btn-launch { color: #fff; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .btn-launch { color: #fff; }
+}
+.play-nav, .play-statusbar {
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border-bottom-color: var(--border);
+}
+.head-clock, .head-date { font-variant-numeric: tabular-nums; }
+.head-ver, .head-clock, .head-date {
+  padding: 0; border: 0; border-radius: 0; background: none;
+  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.head-ver { color: var(--text-dim); font-size: 11px; }
+.head-clock, .head-date { font-size: 12px; letter-spacing: .04em; }
+.lab-boot { display: none !important; }
+@media (max-width: 640px) {
+  .view { padding: 24px 16px 48px; }
+  .head { padding-bottom: 16px; margin-bottom: 20px; }
+  .head-title { font-size: clamp(26px, 7vw, 34px); }
+  .head-tag { font-size: 13px; }
+  .head-actions { gap: 8px; flex-wrap: wrap; max-width: 100%; }
+  .head-log, .theme-btn { min-height: 40px; padding: 8px 11px; font-size: 13px; }
+  .theme-btn { min-width: 40px; }
+  .grid { gap: 12px; }
+  .card { border-radius: 14px; }
+  .card-cover { height: 96px; margin: 6px 6px 0; border-radius: 10px; }
+  .card-emoji { font-size: 38px; }
+  .card-body { padding: 10px 12px 12px; gap: 5px; }
+  .card-title { font-size: 14px; }
+  .card-sum { display: -webkit-box; min-height: 0; font-size: 12px; line-height: 1.5; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card-tags { display: none; }
+  .card-meta { font-size: 10px; }
+  .filter-btn { min-height: 36px; padding: 7px 11px; }
+  .intro { padding: 20px; }
+}
+
+/* 可切换的旧版暖调工作台外观 */
+:root[data-ui-style="classic"] {
+  --bg: #171717; --panel: #222222; --panel-2: #2b2b2b;
+  --text: #f3f2ef; --text-dim: #aaa8a2; --accent: #d6a66d; --accent-2: #c5c3bd;
+  --border: rgba(255, 255, 255, .09); --shadow: 0 14px 32px rgba(0, 0, 0, .22);
+  --glass-bg: rgba(39, 39, 39, .82); --glass-bg-hover: rgba(52, 52, 52, .92);
+  --glass-border: rgba(255, 255, 255, .12); --glass-hi: rgba(255, 255, 255, .12);
+  --glass-shadow: 0 8px 22px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"])[data-ui-style="classic"] {
+    --bg: #f3f3f0; --panel: #ffffff; --panel-2: #e9e9e5;
+    --text: #242422; --text-dim: #686862; --accent: #95633a; --accent-2: #6f6e68;
+    --border: rgba(30, 30, 28, .10); --shadow: 0 12px 28px rgba(32, 30, 25, .08);
+    --glass-bg: rgba(250, 250, 247, .82); --glass-bg-hover: rgba(255, 255, 252, .94);
+    --glass-border: rgba(30, 30, 28, .10); --glass-hi: rgba(255, 255, 255, .75);
+    --glass-shadow: 0 8px 22px rgba(32, 30, 25, .08), inset 0 1px 0 rgba(255, 255, 255, .72);
+  }
+}
+:root[data-ui-style="classic"][data-theme="dark"] {
+  --bg: #171717; --panel: #222222; --panel-2: #2b2b2b;
+  --text: #f3f2ef; --text-dim: #aaa8a2; --accent: #d6a66d; --accent-2: #c5c3bd;
+  --border: rgba(255, 255, 255, .09); --shadow: 0 14px 32px rgba(0, 0, 0, .22);
+  --glass-bg: rgba(39, 39, 39, .82); --glass-bg-hover: rgba(52, 52, 52, .92);
+  --glass-border: rgba(255, 255, 255, .12); --glass-hi: rgba(255, 255, 255, .12);
+  --glass-shadow: 0 8px 22px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+:root[data-ui-style="classic"][data-theme="light"] {
+  --bg: #f3f3f0; --panel: #ffffff; --panel-2: #e9e9e5;
+  --text: #242422; --text-dim: #686862; --accent: #95633a; --accent-2: #6f6e68;
+  --border: rgba(30, 30, 28, .10); --shadow: 0 12px 28px rgba(32, 30, 25, .08);
+  --glass-bg: rgba(250, 250, 247, .82); --glass-bg-hover: rgba(255, 255, 252, .94);
+  --glass-border: rgba(30, 30, 28, .10); --glass-hi: rgba(255, 255, 255, .75);
+  --glass-shadow: 0 8px 22px rgba(32, 30, 25, .08), inset 0 1px 0 rgba(255, 255, 255, .72);
+}
+:root[data-ui-style="classic"] body { background-image: none; }
+:root[data-ui-style="classic"] .head-actions {
+  gap: 8px; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+:root[data-ui-style="classic"] .head-actions .head-log,
+:root[data-ui-style="classic"] .head-actions .theme-btn {
+  background: var(--glass-bg); border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-hi); backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+}
+:root[data-ui-style="classic"] .btn-launch { color: #21180f; }
+:root[data-ui-style="classic"][data-theme="light"] .btn-launch { color: #fff; }
+@media (prefers-color-scheme: light) {
+  :root[data-ui-style="classic"]:not([data-theme="dark"]) .btn-launch { color: #fff; }
+}
+:root[data-ui-style="classic"][data-season="christmas"] {
+  --bg: #15191c; --panel: #1d2428; --panel-2: #263035;
+  --text: #f6f4f0; --text-dim: #aeb8b4; --accent: #eb635a; --accent-2: #52c48c; --border: #344146;
+}
+:root[data-ui-style="classic"][data-theme="light"][data-season="christmas"] {
+  --bg: #f6f8fa; --panel: #ffffff; --panel-2: #edf2f5;
+  --text: #222a2e; --text-dim: #667378; --accent: #c93f38; --accent-2: #268759; --border: #d9e2e6;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
 </style>
 <script>
 /* 主题初始化：赶在首帧渲染前套用上次手动选择的主题，避免刷新时闪一下 */
@@ -1217,7 +1480,12 @@ body::after {
   try {
     var t = localStorage.getItem('site-theme');
     if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
-  } catch (e) { /* 隐私模式读不到：跟随系统 */ }
+    var uiStyle = localStorage.getItem('site-ui-style');
+    document.documentElement.dataset.uiStyle = uiStyle === 'classic' ? 'classic' : 'glass';
+  } catch (e) {
+    document.documentElement.dataset.uiStyle = 'glass';
+    /* 隐私模式读不到：跟随系统 */
+  }
 })();
 </script>
 </head>
@@ -9491,6 +9759,28 @@ window.LabSecurity = LabSecurity;
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.9.3',
+    date: '2026-12-31 22:47',
+    notes: [
+      '新增外观切换：可在蓝雾液态玻璃与上一版暖调工作台之间切换，选择会保存在本机浏览器，并分别适配深色与浅色主题',
+    ],
+  },
+  {
+    version: 'v2.9.2',
+    date: '2026-12-31 22:38',
+    notes: [
+      '视觉调整：移除暖黄与黄黑配色，改为冷调蓝灰和浅色优先的中性主题；操作栏采用轻透磨砂玻璃，内容面保持清晰',
+    ],
+  },
+  {
+    version: 'v2.9.1',
+    date: '2026-12-31 22:26',
+    notes: [
+      '界面整理：将磨砂玻璃收敛到导航与操作控件，项目卡片和内容面板改为清晰的中性表面；减少多色光晕、套框和大圆角',
+      '首页文案与操作标签改为简短中文，优化窄屏卡片的信息可读性；移除标题乱码和开机电检动画，保留深浅主题、季节主题与现有项目功能',
+    ],
+  },
+  {
     version: 'v2.9.0',
     date: '2026-12-31 21:09',
     notes: [
@@ -10342,22 +10632,23 @@ function renderHome() {
   view.innerHTML =
     '<header class="head home-enter">' +
       '<div class="head-main">' +
-        '<span class="head-kicker">PERSONAL PROJECT WORKBENCH</span>' +
+        '<span class="head-kicker">个人项目</span>' +
         '<div class="head-title-row">' +
           '<h1 class="head-title">Medane06 <strong>/ LAB</strong></h1>' +
           '<span class="head-ver" title="当前站点版本">' + CHANGELOG[0].version + '</span>' +
           '<span class="head-clock" id="headClock" title="本地时间" aria-hidden="true">--:--:--</span>' +
           '<span class="head-date" id="headDate" title="本地日期 · ISO 周" aria-hidden="true">----</span>' +
         '</div>' +
-        '<p class="head-tag">把好奇心做成可运行的小项目，也收藏每一次完成。</p>' +
+        '<p class="head-tag">可交互项目与小工具，持续更新。</p>' +
       '</div>' +
       // 右上角操作区：搜索 + 随机 + 主题切换 + 更新日志（紧凑排列，窄屏整组换行）
       '<div class="head-actions">' +
-        '<button class="btn head-log" id="cmdTriggerBtn" type="button" title="快速搜索项目 (Ctrl+K 或 /)">🔍 搜索</button>' +
-        '<button class="btn head-log" id="luckyBtn" type="button" title="手气不错：随机打开一个实验">🎲 随机</button>' +
-        '<button class="btn head-log" id="authTriggerBtn" type="button" title="账号登录">🔐 登录</button>' +
-        '<button class="btn head-log" id="feedbackTriggerBtn" type="button" title="提交反馈与改进建议">📝 反馈</button>' +
-        '<a class="btn head-log" id="adminEntryBtn" href="#/admin" title="反馈管理（管理员）" hidden>🛠 管理</a>' +
+        '<button class="btn head-log" id="cmdTriggerBtn" type="button" title="快速搜索项目 (Ctrl+K 或 /)">搜索</button>' +
+        '<button class="btn head-log" id="luckyBtn" type="button" title="随机打开一个项目">随机</button>' +
+        '<button class="btn head-log" id="authTriggerBtn" type="button" title="账号登录">登录</button>' +
+        '<button class="btn head-log" id="feedbackTriggerBtn" type="button" title="提交反馈与改进建议">反馈</button>' +
+        '<a class="btn head-log" id="adminEntryBtn" href="#/admin" title="反馈管理（管理员）" hidden>管理</a>' +
+        '<button class="btn head-log" id="uiStyleToggleBtn" type="button">风格</button>' +
         '<button class="btn theme-btn" id="themeToggle" type="button" aria-label="切换深浅主题">' +
           '<span class="theme-ico" id="themeIco" aria-hidden="true">' +
             '<svg class="ico-sun" viewBox="0 0 24 24">' +
@@ -10375,9 +10666,9 @@ function renderHome() {
     '<div class="lab-toolbar home-enter">' +
       '<div class="lab-index">' +
         '<span class="lab-index-code">01 /</span>' +
-        '<h2 class="lab-index-title">PROJECT INDEX</h2>' +
+        '<h2 class="lab-index-title">项目列表</h2>' +
       '</div>' +
-      '<span class="lab-project-count">' + String(PROJECTS.length).padStart(2, '0') + ' PROJECTS</span>' +
+      '<span class="lab-project-count">' + String(PROJECTS.length).padStart(2, '0') + ' 个项目</span>' +
     '</div>' +
     '<p class="lab-boot" id="labBoot" aria-hidden="true" hidden></p>' +
     '<div class="home-enter">' + filtersHTML() + '</div>' +
@@ -10390,6 +10681,9 @@ function renderHome() {
   // 主题切换 / 搜索 / 随机按钮：view.innerHTML 每次重建 DOM，所以每次渲染主页都重新绑定
   var tb = document.getElementById('themeToggle');
   if (tb) tb.addEventListener('click', toggleTheme);
+  var styleBtn = document.getElementById('uiStyleToggleBtn');
+  if (styleBtn) styleBtn.addEventListener('click', toggleUIStyle);
+  syncUIStyleBtn();
   var cmdBtn = document.getElementById('cmdTriggerBtn');
   if (cmdBtn) cmdBtn.addEventListener('click', openCmdPalette);
   var lkyBtn = document.getElementById('luckyBtn');
@@ -10400,10 +10694,6 @@ function renderHome() {
   syncThemeBtn();
   // 工作台时钟 / 日期铭牌：每秒刷新；全局只开一个定时器，主页重渲染时复用
   startHeadClock();
-  // 标题解码入场：会话内只在首次渲染时播一次
-  if (window.__labDecodeTitle) window.__labDecodeTitle();
-  // 开机电检：会话内只在首次渲染时播一次（逐字打出 400ms 后淡出）
-  playBootSequence();
   // 分类筛选按钮
   Array.prototype.forEach.call(view.querySelectorAll('.filter-btn'), function (b) {
     b.addEventListener('click', function () { applyFilter(b.dataset.cat); });
@@ -10566,6 +10856,22 @@ function currentTheme() {
   if (t === 'dark' || t === 'light') return t;
   // 没手动选过：跟随系统偏好
   return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+function syncUIStyleBtn() {
+  var btn = document.getElementById('uiStyleToggleBtn');
+  if (!btn) return;
+  var classic = document.documentElement.dataset.uiStyle === 'classic';
+  btn.textContent = classic ? '风格：经典' : '风格：玻璃';
+  btn.title = classic ? '当前为经典暖调风格，点击切换到蓝雾玻璃' : '当前为蓝雾玻璃风格，点击切换到经典暖调';
+  btn.setAttribute('aria-label', btn.title);
+  btn.setAttribute('aria-pressed', classic ? 'true' : 'false');
+}
+function toggleUIStyle() {
+  var root = document.documentElement;
+  var next = root.dataset.uiStyle === 'classic' ? 'glass' : 'classic';
+  root.dataset.uiStyle = next;
+  try { localStorage.setItem('site-ui-style', next); } catch (e) { /* 忽略 */ }
+  syncUIStyleBtn();
 }
 /* 同步按钮图标 / 提示语（🌙 = 当前深色，☀️ = 当前浅色） */
 function syncThemeBtn() {
