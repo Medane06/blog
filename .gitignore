@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+auth.db
+auth.db-*
+chat_uploads/
+*.sqlite
+*.sqlite3

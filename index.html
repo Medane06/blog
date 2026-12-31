@@ -5047,9 +5047,14 @@ $("btnSellAll").addEventListener("click", function(){
     return Math.round(sR * 30 + sS * 30 + sM * 25 + sA * 15);
   }
 
+  function lbEsc(s) {
+    // 排行榜名字要拼进 innerHTML，先做 HTML 转义，防止游客昵称被当成标签注入
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
   function lbNameOf(it) {
     // 注册账号显示 @用户名；游客显示"游客某某某"（后端存的是去掉"游客"前缀的昵称）
-    return it.username ? '@' + it.username : '游客' + (it.guestName || '某某某');
+    return it.username ? '@' + lbEsc(it.username) : '游客' + lbEsc(it.guestName || '某某某');
   }
 
   function loadLeaderboard() {
@@ -9486,6 +9491,17 @@ window.LabSecurity = LabSecurity;
    ============================================================ */
 const CHANGELOG = [
   {
+    version: 'v2.9.0',
+    date: '2026-12-31 21:09',
+    notes: [
+      '安全加固：登录接口增加失败限频（同一 IP / 同一 IP+用户名 / 同一用户名三个维度，窗口内失败超限后暂时拒绝并返回 Retry-After），防止在线暴力破解与撞库',
+      '安全加固：新注册账号密码最少 8 位（登录仍允许 4 位起，兼容历史老账号），登录弹窗按登录/注册模式切换提示',
+      '安全加固：后端获取客户端 IP 改为信任 Nginx 覆盖的 X-Real-IP，X-Forwarded-For 改取最后一个值并校验 IP 格式，防止伪造请求头绕过 IP 限频',
+      '安全加固：会话 Cookie 增加 Secure 属性；API 响应增加 HSTS 头；排行榜游客昵称禁止 HTML 敏感字符并在前端渲染时统一转义，修复存储型 HTML 注入',
+      '新增 deploy/nginx-hardening.conf：禁止公网访问 .git / auth.db / server.py 等敏感文件、补充安全响应头、强制覆盖反代 IP 请求头（需在服务器 Nginx 中应用）',
+    ],
+  },
+  {
     version: 'v2.8.1',
     date: '2026-12-27 13:20',
     notes: [
@@ -11267,6 +11283,11 @@ function labExtraHTML() {
 
 /* 主页排行榜拉取：同源 fetch 带登录 Cookie；未登录游客按 IP 尽力匹配"我的成绩"。
    名字展示规则：注册账号显示 @用户名；游客显示"游客某某某"（项目内随机生成并本地保存）。 */
+function lbEsc(s) {
+  // 拼 innerHTML 前转义，防止游客昵称被当成 HTML 标签注入
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 function loadHomeLeaderboard() {
   var list = document.getElementById('lbList');
   if (!list) return;
@@ -11292,7 +11313,7 @@ function loadHomeLeaderboard() {
       }
       list.innerHTML = items.map(function (it) {
         var medal = ['🥇', '🥈', '🥉'][it.rank - 1] || '<span class="rank-no">' + it.rank + '</span>';
-        var name = it.username ? '@' + it.username : ('游客' + (it.guestName || '某某某'));
+        var name = it.username ? '@' + lbEsc(it.username) : ('游客' + lbEsc(it.guestName || '某某某'));
         // 本人高亮：仅登录账号可靠（游客按 IP 匹配不可靠，不标）
         var isMe = !!(me.username && it.username && it.username === me.username);
         return '<div class="rank-row' + (isMe ? ' me' : '') + '">' + medal +
@@ -11651,7 +11672,7 @@ window.addEventListener('message', function (e) {
             '<input id="authUser" type="text" autocomplete="username" required minlength="2" maxlength="24">' +
           '</div>' +
           '<div class="auth-field">' +
-            '<label for="authPass">密码（4-64 位）</label>' +
+            '<label for="authPass" id="authPassLabel">密码（4-64 位）</label>' +
             '<input id="authPass" type="password" autocomplete="current-password" required minlength="4" maxlength="64">' +
           '</div>' +
           '<div class="auth-hint" id="authHint" style="display:none"></div>' +
@@ -11678,6 +11699,7 @@ window.addEventListener('message', function (e) {
   var titleEl = document.getElementById('authModalTitle');
   var userInput = document.getElementById('authUser');
   var passInput = document.getElementById('authPass');
+  var passLabel = document.getElementById('authPassLabel');
 
   function syncTriggerBtn() {
     // 管理员状态同步到全局：顶栏「🛠 管理」入口按需显示（renderHome 重建 DOM 后会再调一次）
@@ -11704,6 +11726,9 @@ window.addEventListener('message', function (e) {
     // 注册模式显示防刷号提示，登录模式隐藏
     hintEl.style.display = isReg ? 'block' : 'none';
     hintEl.textContent = isReg ? '为防止刷号，同一网络 24 小时内仅可注册 1 个账号' : '';
+    // 注册新账号密码至少 8 位（登录仍允许 4 位起，兼容历史老账号）
+    passInput.minLength = isReg ? 8 : 4;
+    passLabel.textContent = isReg ? '密码（8-64 位）' : '密码（4-64 位）';
     passInput.autocomplete = isReg ? 'new-password' : 'current-password';
     backdrop.querySelectorAll('.auth-tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-mode') === mode);
@@ -11763,7 +11788,7 @@ window.addEventListener('message', function (e) {
       label: '用户名', required: true, minLen: 2, maxLen: 24,
       pattern: mode === 'register' ? /^[A-Za-z0-9_\-一-龥.·]+$/ : null,
       patternMsg: '用户名仅支持中英文、数字、下划线、点和短横线'
-    }) || LabSecurity.check(pwd, { label: '密码', required: true, minLen: 4, maxLen: 64, trim: false });
+    }) || LabSecurity.check(pwd, { label: '密码', required: true, minLen: mode === 'register' ? 8 : 4, maxLen: 64, trim: false });
     if (secErr) { msgEl.textContent = secErr; return; }
     submitBtn.disabled = true;
     fetch(mode === 'register' ? '/api/register' : '/api/login', {

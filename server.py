@@ -6,6 +6,7 @@
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -220,6 +221,57 @@ def leaderboard_attempt_allowed(ip: str, now: int):
             for k in [k for k, v in _leaderboard_log.items() if not v or now - v[-1] > 3600]:
                 del _leaderboard_log[k]
         return True, ""
+
+
+# 登录失败限频（防在线暴力破解；内存记录，服务重启后重置）
+# 三个维度：同一 IP / 同一 IP+用户名 / 同一用户名（跨 IP，阈值放宽，避免被恶意锁号）
+LOGIN_WINDOW_SECONDS = 15 * 60          # 失败次数的统计窗口
+LOGIN_MAX_FAILS_PER_IP = 20             # 同一 IP 窗口内最多失败次数
+LOGIN_MAX_FAILS_PER_PAIR = 5            # 同一 IP + 同一用户名最多失败次数
+LOGIN_MAX_FAILS_PER_USER = 30           # 同一用户名（跨 IP）最多失败次数
+_login_lock = threading.Lock()
+_login_fails = {}  # ("ip"|"pair"|"user", ...) -> [时间戳]
+
+
+def _login_keys(ip: str, username: str):
+    return (("ip", ip), ("pair", ip, username), ("user", username))
+
+
+def login_attempt_allowed(ip: str, username: str, now: int):
+    """检查登录是否被暂时禁止。返回 (是否允许, 需等待秒数)。"""
+    limits = (LOGIN_MAX_FAILS_PER_IP, LOGIN_MAX_FAILS_PER_PAIR, LOGIN_MAX_FAILS_PER_USER)
+    wait = 0
+    with _login_lock:
+        for key, limit in zip(_login_keys(ip, username), limits):
+            arr = [t for t in _login_fails.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
+            if arr:
+                _login_fails[key] = arr
+            else:
+                _login_fails.pop(key, None)
+            if len(arr) >= limit:
+                wait = max(wait, int(LOGIN_WINDOW_SECONDS - (now - arr[0])) + 1)
+        if len(_login_fails) > 20000:
+            for k in [k for k, v in _login_fails.items() if not v or now - v[-1] > LOGIN_WINDOW_SECONDS]:
+                del _login_fails[k]
+    return (wait == 0), wait
+
+
+def login_record_fail(ip: str, username: str, now: int):
+    """记录一次登录失败。"""
+    with _login_lock:
+        for key in _login_keys(ip, username):
+            arr = _login_fails.setdefault(key, [])
+            arr.append(now)
+            # 单键记录上限，避免被刷爆内存（限频判定只需要最近若干条）
+            if len(arr) > 200:
+                del arr[:-100]
+
+
+def login_record_success(ip: str, username: str):
+    """登录成功：清掉该 IP+用户名 与 用户名的失败记录；IP 维度保留（防止用正确账号清洗 IP 计数）"""
+    with _login_lock:
+        _login_fails.pop(("pair", ip, username), None)
+        _login_fails.pop(("user", username), None)
 
 
 def like_escape(s: str) -> str:
@@ -464,6 +516,8 @@ class AuthHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        # 全站 HTTPS：API 响应也带上 HSTS（静态页面的安全头在 Nginx 配置里加）
+        self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if extra_headers:
             for k, v in extra_headers:
                 self.send_header(k, v)
@@ -493,13 +547,21 @@ class AuthHandler(BaseHTTPRequestHandler):
                 check_input_safe(v, f"参数 {key[:24]}")
 
     def _client_ip(self) -> str:
-        """获取客户端真实 IP：优先取 Nginx 传入的 X-Real-IP / X-Forwarded-For。"""
+        """获取客户端真实 IP。
+        依赖 Nginx 反代覆盖 X-Real-IP（proxy_set_header X-Real-IP $remote_addr），
+        这样客户端自带的同名请求头会被 Nginx 丢弃，无法伪造限频用的 IP。
+        没有 X-Real-IP 时退回 X-Forwarded-For 的最后一个值（由代理追加、最靠近本机），
+        而不是第一个值（第一个值客户端可随意伪造）。最后统一做 IP 格式校验。"""
         ip = (self.headers.get("X-Real-IP") or "").strip()
         if not ip:
             xff = self.headers.get("X-Forwarded-For", "")
             if xff:
-                ip = xff.split(",")[0].strip()
+                ip = xff.split(",")[-1].strip()
         if not ip:
+            ip = self.client_address[0]
+        try:
+            ip = str(ipaddress.ip_address(ip))
+        except ValueError:
             ip = self.client_address[0]
         return ip[:64]
 
@@ -515,7 +577,7 @@ class AuthHandler(BaseHTTPRequestHandler):
     def _set_session_cookie(self, token: str, max_age: int):
         return (
             "Set-Cookie",
-            f"{COOKIE_NAME}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}",
+            f"{COOKIE_NAME}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={max_age}",
         )
 
     def _current_user(self) -> str:
@@ -1721,6 +1783,9 @@ class AuthHandler(BaseHTTPRequestHandler):
         guest_name = str(data.get("guestName") or "").strip()
         if len(guest_name) > LEADERBOARD_GUEST_NAME_MAX:
             guest_name = guest_name[:LEADERBOARD_GUEST_NAME_MAX]
+        # 游客名禁止 HTML 敏感字符（前端渲染时还会再转义一次，双重防护防存储型 XSS）
+        if re.search(r"[<>&\"'`\\/]", guest_name):
+            return self._send_json(400, {"error": "游客名不能包含 < > & 引号 斜杠 等特殊字符"})
         # 全站输入安全扫描（guestName 是用户输入）
         check_input_safe(guest_name, "游客名")
         ip = self._client_ip()
@@ -1814,6 +1879,9 @@ class AuthHandler(BaseHTTPRequestHandler):
             # 用户名白名单：注册时只允许中英文 / 数字 / 下划线 / 点 / 短横线
             if not USERNAME_RE.match(username):
                 return self._send_json(400, {"error": "用户名仅支持中英文、数字、下划线、点和短横线（2-24 位）"})
+            # 新注册账号密码最少 8 位（登录侧仍允许 4 位起，兼容历史老账号）
+            if len(password) < 8:
+                return self._send_json(400, {"error": "密码至少 8 位"})
             ip = self._client_ip()
             # 频率限制：同一 IP 每小时最多尝试若干次
             if not register_attempt_allowed(ip):
@@ -1872,11 +1940,21 @@ class AuthHandler(BaseHTTPRequestHandler):
             )
 
         if self.path == "/api/login":
+            # 登录失败限频：窗口内失败次数超限后暂时拒绝（防在线暴力破解 / 撞库）
+            login_ip = self._client_ip()
+            allowed, wait = login_attempt_allowed(login_ip, username, now)
+            if not allowed:
+                return self._send_json(
+                    429,
+                    {"error": f"登录尝试过于频繁，请 {wait} 秒后再试"},
+                    [("Retry-After", str(wait))],
+                )
             with sqlite3.connect(DB_PATH) as conn:
                 row = conn.execute(
                     "SELECT password_hash FROM users WHERE username = ?", (username,)
                 ).fetchone()
                 if not row or not verify_password(password, row[0]):
+                    login_record_fail(login_ip, username, now)
                     return self._send_json(401, {"error": "用户名或密码错误"})
                 token = secrets.token_urlsafe(32)
                 conn.execute(
@@ -1884,6 +1962,7 @@ class AuthHandler(BaseHTTPRequestHandler):
                     (token, username, now + SESSION_TTL),
                 )
                 conn.commit()
+            login_record_success(login_ip, username)
             return self._send_json(
                 200,
                 {"ok": True, "username": username, "isAdmin": self._is_admin(username)},
